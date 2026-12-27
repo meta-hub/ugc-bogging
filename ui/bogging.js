@@ -76,6 +76,7 @@ function why(s) {
         ["Tyres", `${s.tyreName ?? "not known"} (${config?.tyres.find(x => x.id === s.fitted)?.label ?? "-"})`],
         ["Wheels now / wanted / car", `${n(w.wheels, 1)} / ${n(w.wanted, 1)} / ${n(s.along, 1)} m/s`],
         ["Wheels faster by", `${n(w.slip, 1)} m/s`],
+        ["Ground lets them spin", `${n((w.loose ?? 0) * 100, 0)}%`],
         ["Ground with these tyres: grip, drag", g ? `${n(g.grip)}, ${n(g.drag)}` : "none"],
         ["Ground: deep, crawl, mud", g ? `${n(g.sink)}, ${n(g.crawl)}, ${n(g.mud)}` : "none"],
         ["Water over the wheels", `${n(s.pool?.deep)} m, ${n((s.pool?.liquid ?? 0) * 100, 0)}% liquid mud`],

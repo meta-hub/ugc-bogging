@@ -51,12 +51,14 @@ TYRE_SLIDERS = {
 
 SLIDERS = {
     { id = "digSeconds",  group = "dig", label = "Full wheelspin digs in fully after", unit = "s", min = 2, max = 60, step = 1, value = 9 },
-    { id = "spinSpeed",   group = "dig", label = "Wheel speed at full throttle", unit = "m/s", min = 5, max = 30, step = 1, value = 14 },
+    { id = "spinSpeed",   group = "dig", label = "Wheel speed at full throttle", unit = "m/s", min = 5, max = 40, step = 1, value = 20 },
+    { id = "spinGrip",    group = "dig", label = "Wheels spin on grip below", min = 0.2, max = 1, step = 0.05, value = 0.8 },
     { id = "spinUp",      group = "dig", label = "Wheels spin up over, without grip", unit = "s", min = 0.2, max = 10, step = 0.1, value = 2.5 },
     { id = "spinDown",    group = "dig", label = "Wheels stop spinning over", unit = "s", min = 0.1, max = 3, step = 0.1, value = 0.5 },
     { id = "rockHelp",    group = "dig", label = "Rocking takes this much of the hole's drag", min = 0, max = 1, step = 0.05, value = 0.7 },
     { id = "rockSeconds", group = "dig", label = "Rocking helps for", unit = "s", min = 0.3, max = 5, step = 0.1, value = 1.5 },
-    { id = "spinFrom",    group = "dig", label = "Wheelspin that starts digging", unit = "m/s", min = 0, max = 10, step = 0.5, value = 3 },
+    { id = "spinFrom",    group = "dig", label = "Wheelspin that starts digging", unit = "m/s", min = 0, max = 10, step = 0.5, value = 1.5 },
+    { id = "spinFull",    group = "dig", label = "Counts as full wheelspin", unit = "m/s", min = 2, max = 30, step = 0.5, value = 8 },
     { id = "depthDrag",   group = "dig", label = "Drag added when deep", min = 0, max = 12, step = 0.5, value = 5 },
     { id = "depthGrip",   group = "dig", label = "Grip lost when deep", min = 0, max = 0.9, step = 0.05, value = 0.4 },
     { id = "climbMetres", group = "dig", label = "Rolling this far climbs out", unit = "m", min = 1, max = 30, step = 1, value = 6 },

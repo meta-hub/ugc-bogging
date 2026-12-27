@@ -6,7 +6,7 @@ Model = {}
 local function clamp(x, a, b) return x < a and a or x > b and b or x end
 
 function Model.new()
-    return { depth = 0, settled = 0, mud = 0, stuck = false, spin = 0, wheel = 0, rock = 0, since = 0, dir = 1, grip = 1, drag = 0, why = {} }
+    return { depth = 0, settled = 0, mud = 0, stuck = false, spin = 0, wheel = 0, over = 0, rock = 0, since = 0, dir = 1, grip = 1, drag = 0, why = {} }
 end
 
 -- One wheel's ground: a surface's values as these tyres find it, under `deep`
@@ -34,7 +34,7 @@ end
 -- s.why keeps what went into the result, for the panel.
 function Model.step(s, i, t)
     if i.air or not i.ground then
-        s.spin, s.wheel, s.drag, s.why = 0, 0, 0, {}
+        s.spin, s.wheel, s.over, s.drag, s.why = 0, 0, 0, 0, {}
         return s
     end
     local g, dt, why = i.ground, i.dt, {}
@@ -47,29 +47,32 @@ function Model.step(s, i, t)
     s.since = s.since + metres
     s.rock = math.max(0, s.rock - dt / t.rockSeconds)
     if i.throttle > 0 and i.dir ~= s.dir then
-        s.dir, s.wheel = i.dir, 0
+        s.dir, s.over = i.dir, 0
         if s.since > 0.25 then
             s.rock = 1
         end
         s.since = 0
     end
 
-    -- The wheels turn as fast as the car rolls, and take time to spin faster:
-    -- a keyboard's throttle is all or nothing, so tapping it must not. The less
-    -- grip, the sooner they break loose.
+    -- The wheels turn as fast as the car rolls, and faster by what the ground
+    -- can't hold: none on good grip, all the throttle asks for at half of
+    -- spinGrip. It takes time, for a keyboard's throttle is all or nothing and
+    -- tapping it must not spin them up. Squared: a light foot hardly does.
     local rolling = math.max(0, i.along)
-    local wanted = math.max(rolling, i.throttle * t.spinSpeed)
-    s.wheel = math.max(s.wheel, rolling)
-    if i.throttle > 0 and s.wheel < wanted then
-        s.wheel = math.min(wanted, s.wheel + t.spinSpeed / t.spinUp * i.throttle * (1 - s.grip) * dt)
-    elseif s.wheel > wanted then
-        s.wheel = math.max(wanted, s.wheel - t.spinSpeed / t.spinDown * dt)
+    local loose = clamp((t.spinGrip - s.grip) / (t.spinGrip / 2), 0, 1)
+    local wanted = math.max(0, i.throttle ^ 2 * t.spinSpeed - rolling) * loose
+    if s.over < wanted then
+        s.over = math.min(wanted, s.over + t.spinSpeed / t.spinUp * i.throttle * loose * dt)
+    else
+        s.over = math.max(wanted, s.over - t.spinSpeed / t.spinDown * dt)
     end
-    local slip = math.max(0, s.wheel - i.along)
-    s.spin = i.throttle > 0 and clamp((slip - t.spinFrom) / math.max(0.1, t.spinSpeed - t.spinFrom), 0, 1) or 0
+    s.wheel = rolling + s.over
+    local slip = s.wheel - i.along
+    s.spin = i.throttle > 0 and clamp((slip - t.spinFrom) / math.max(0.1, t.spinFull - t.spinFrom), 0, 1) or 0
 
+    why.loose = loose
     why.settled = s.settled
-    why.wheels, why.wanted, why.slip = s.wheel, wanted, slip
+    why.wheels, why.wanted, why.slip = s.wheel, rolling + wanted, slip
 
     -- Digging in: by wheelspin, as deep as the ground lets it.
     local was = s.depth
@@ -88,12 +91,13 @@ function Model.step(s, i, t)
     s.settled = math.min(s.settled, g.sink)
     s.depth = math.max(s.depth, s.settled)
     why.crawl, was = (s.depth - was) / dt, s.depth
-    -- Climbing out: by rolling, less the more the wheels spin. Off soft ground
+    -- Climbing out: by rolling, less the more the wheels spin: a car that
+    -- keeps moving leaves its hole behind, spinning or not. Off soft ground
     -- the hole is behind the car at once.
     if s.depth > g.sink then
         s.depth = math.max(g.sink, s.depth - metres / 2)
     end
-    s.depth = clamp(s.depth - metres * (1 - s.spin) / t.climbMetres, s.settled, 1)
+    s.depth = clamp(s.depth - metres * (1 - 0.8 * s.spin) / t.climbMetres, s.settled, 1)
     why.climb = (s.depth - was) / dt
 
     if s.depth >= t.stuckAt then

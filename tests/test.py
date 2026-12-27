@@ -75,6 +75,11 @@ L.execute("""local dry,half,full=on("wetmud","road",0),on("wetmud","road",0.2),o
 local function near(a,b) return math.abs(a-b)<1e-9 end
 assert(near(dry.grip,0.45),dry.grip) assert(half.grip<dry.grip and half.grip>full.grip) assert(near(full.grip,0.3),full.grip) assert(near(full.sink,1),full.sink) assert(full.drag>=4.5,full.drag)
 assert(on("hard","road",0.5).grip==1 and on("hard","road",0.5).drag==1 and on("hard","road",0.5).sink==0)""")
+# Wheelspin: soon on mud with the car moving, not at a tap, never on tarmac or at a light foot.
+def spin(ground, secs, throttle=1):
+    return ev(f'(drive{{secs={secs},throttle={throttle},ground="{ground}"}})').spin
+assert spin("wetmud", 0.3) == 0 and 0.2 < spin("wetmud", 1) < 0.8 and spin("wetmud", 2) > 0.9
+assert spin("hard", 2) == 0 and spin("dirt", 2) == 0 and spin("wetmud", 3, 0.25) == 0
 # Rocking out of a hole 60% deep: a second each way. Holding it down instead digs in.
 rock = '(function() local s=Model.new() s.depth=0.6 return drive{s=s,secs=25,throttle=%s,ground="liquidmud",stop=function(s,x) return s.stuck or math.abs(x)>8 end} end)()'
 s, x, v, t = show("liquid mud, 60% deep, flat out", rock.replace("or math.abs(x)>8", "") % "1")
