@@ -11,27 +11,27 @@
 SURFACES = {
     { id = "hard",      label = "Tarmac, stone", on = "hard",   grip = 1.00, drag = 0.0, sink = 0.00, crawl = 0.0, mud = 0.0, flood = 0.0,
       soaked = { label = "Slippery", grip = 0.6 }, rain = 0.5 },
-    { id = "gravel",    label = "Gravel", on = "mud",          grip = 0.80, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.0, flood = 0.0,
+    { id = "gravel",    label = "Gravel", on = "mud",          grip = 0.90, drag = 0.25, sink = 0.15, crawl = 0.0, mud = 0.0, flood = 0.0,
       soaked = { label = "Slippery", grip = 0.6 }, rain = 0.3 },
-    { id = "dirt",      label = "Packed dirt", on = "mud",     grip = 0.85, drag = 0.3, sink = 0.00, crawl = 0.0, mud = 0.05, flood = 0.4,
+    { id = "dirt",      label = "Packed dirt", on = "mud",     grip = 0.90, drag = 0.0, sink = 0.00, crawl = 0.0, mud = 0.05, flood = 0.4,
       soaked = { to = "wetmud" }, rain = 0.6 },
-    { id = "loosedirt", label = "Loose dirt", on = "mud",      grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.10, flood = 0.6,
+    { id = "loosedirt", label = "Loose dirt", on = "mud",      grip = 0.85, drag = 0.5, sink = 0.35, crawl = 0.0, mud = 0.10, flood = 0.6,
       soaked = { to = "softmud" }, rain = 0.7 },
-    { id = "grass",     label = "Grass, leaves", on = "mud",   grip = 0.70, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.05, flood = 0.4,
+    { id = "grass",     label = "Grass, leaves", on = "mud",   grip = 0.75, drag = 0.0, sink = 0.15, crawl = 0.0, mud = 0.05, flood = 0.4,
       soaked = { to = "wetmud" }, rain = 0.6 },
-    { id = "sand",      label = "Packed sand", on = "sand",     grip = 0.75, drag = 0.8, sink = 0.25, crawl = 0.0, mud = 0.0, flood = 0.0,
+    { id = "sand",      label = "Packed sand", on = "sand",     grip = 0.80, drag = 0.75, sink = 0.25, crawl = 0.0, mud = 0.0, flood = 0.0,
       soaked = { label = "Firm sand", grip = 0.85, drag = 0.4, sink = 0.1 }, rain = 0.2 },
-    { id = "loosesand", label = "Loose sand", on = "sand",      grip = 0.50, drag = 2.5, sink = 0.90, crawl = 0.0, mud = 0.0, flood = 0.0,
+    { id = "loosesand", label = "Loose sand", on = "sand",      grip = 0.65, drag = 2.0, sink = 0.90, crawl = 0.0, mud = 0.0, flood = 0.0,
       soaked = { to = "sand" }, rain = 0.6 },
-    { id = "hardmud",   label = "Hard mud", on = "mud",        grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.35, flood = 0.7,
+    { id = "hardmud",   label = "Hard mud", on = "mud",        grip = 0.85, drag = 0.0, sink = 0.35, crawl = 0.0, mud = 0.35, flood = 0.7,
       soaked = { to = "softmud" }, rain = 0.8 },
-    { id = "softmud",   label = "Soft mud",        on = "mud", grip = 0.40, drag = 2.2, sink = 0.95, crawl = 0.3, mud = 0.85, flood = 1.0,
+    { id = "softmud",   label = "Soft mud",        on = "mud", grip = 0.60, drag = 0.75, sink = 0.95, crawl = 0.3, mud = 0.85, flood = 1.0,
       soaked = { to = "liquidmud" }, rain = 0.4 },
     -- What the game calls wet mud is any that looks damp: slippery, not deep.
-    { id = "wetmud",    label = "Damp mud",        on = "mud", grip = 0.45, drag = 1.2, sink = 0.50, crawl = 0.0, mud = 0.80, flood = 1.0,
+    { id = "wetmud",    label = "Damp mud",        on = "mud", grip = 0.70, drag = 0.25, sink = 0.50, crawl = 0.0, mud = 0.80, flood = 1.0,
       soaked = { to = "softmud" }, rain = 0.4 },
     -- No material of the game's: what the ones above turn to under water (flood).
-    { id = "liquidmud", label = "Liquid mud, swamp", on = "mud", grip = 0.30, drag = 4.5, sink = 1.00, crawl = 1.0, mud = 1.00, flood = 0.0 },
+    { id = "liquidmud", label = "Liquid mud, swamp", on = "mud", grip = 0.35, drag = 3.0, sink = 1.00, crawl = 1.0, mud = 1.00, flood = 0.0 },
 }
 
 SURFACE_SLIDERS = {

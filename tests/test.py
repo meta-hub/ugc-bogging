@@ -3,7 +3,12 @@ import pathlib
 from lupa import lua54
 
 root = pathlib.Path(__file__).parent.parent
-read = lambda n: (root / n).read_text(encoding="utf-8")
+# The tests of how it works drive on fixed ground, so that tuning config.lua doesn't
+# change what they prove; "As shipped" below drives on config.lua's own.
+FIXED = """for id,v in pairs{gravel={0.8,0.5},dirt={0.85,0.3},loosedirt={0.65,1},grass={0.7,0.5},sand={0.75,0.8},loosesand={0.5,2.5},
+hardmud={0.65,1},softmud={0.4,2.2},wetmud={0.45,1.2},liquidmud={0.3,4.5}} do for _,d in ipairs(SURFACES) do if d.id==id then d.grip,d.drag=v[1],v[2] end end end"""
+shipped = lambda n: (root / n).read_text(encoding="utf-8")
+read = lambda n: shipped(n) + ("\n" + FIXED if n == "config.lua" else "")
 JOAAT = """Hash={joaat=function(s) local h=0 for i=1,#s do h=(h+s:lower():byte(i))&0xffffffff h=(h+(h<<10))&0xffffffff h=h~(h>>6) end
 h=(h+(h<<3))&0xffffffff h=h~(h>>11) return (h+(h<<15))&0xffffffff end}
 Hash.modelKey=function(s) return Hash.joaat(s)|(1<<40) end
@@ -37,7 +42,7 @@ function drive(o)
     local dir=1 if throttle<0 then dir=-1 end
     local ground=type(o.ground)=="function" and o.ground(x) or G[o.ground]
     Model.step(s,{dt=dt,speed=math.abs(v),along=v*dir,throttle=math.abs(throttle),dir=dir,dig=o.dig,ground=ground},T) deepest=math.max(deepest,s.depth)
-    local push=math.min(math.abs(throttle)*6*math.max(0,1-math.abs(v)/45),1.29*9.8*s.grip)*dir
+    local push=math.min(math.abs(throttle)*6*math.max(0,1-math.abs(v)/45),(HOLD or 1.29*9.8)*s.grip)*dir
     v=v+push*dt local a=Model.slowing(s,math.abs(v),dt,T)*dt v=v>0 and math.max(0,v-a) or math.min(0,v+a)
     x=x+v*dt t=t+dt
     if o.stop and o.stop(s,x,v) then break end
@@ -56,6 +61,18 @@ def show(label, code):
     print(f"  {label:52} depth {s.depth:.2f} (most {ev('deepest'):.2f}) {'STUCK' if s.stuck else '     '} mud {s.mud:.2f} grip {s.grip:.2f}  {x:6.1f} m  {v * 3.6:5.1f} km/h  {t:4.1f} s")
     return s, x, v, t
 
+
+# As shipped: an ordinary car (tyres holding 1 g) still gets stuck in liquid mud,
+# and not on dirt or grass.
+L.execute("REF={} for k,v in pairs(G) do REF[k]=v end FIXED_SURFACES=SURFACES")
+L.execute(shipped("config.lua"))
+L.execute("""for _,d in ipairs(SURFACES) do if d.id=="liquidmud" then LIQUID=d end end
+for _,d in ipairs(SURFACES) do G[d.id]=Model.ground(d,d.on,Y.road,0,LIQUID,T) end HOLD=9.8""")
+print("As shipped, full throttle from standing for 30 s:")
+for ground, sticks in (("liquidmud", True), ("softmud", None), ("loosesand", None), ("grass", False), ("dirt", False)):
+    s = show(ground, 'drive{secs=30,throttle=1,ground="%s",stop=function(s) return s.stuck end}' % ground)[0]
+    assert sticks is None or s.stuck == sticks, ground
+L.execute("G,SURFACES,HOLD=REF,FIXED_SURFACES,nil")
 
 print("In a made-up car (6 m/s2 engine), full throttle unless said:")
 s, x, v, t = show("liquid mud, from standing", 'drive{secs=30,throttle=1,ground="liquidmud",stop=function(s) return s.stuck end}')
