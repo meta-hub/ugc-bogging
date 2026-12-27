@@ -128,6 +128,8 @@ near(deep(),deep{drag=1,dig=1,climb=1,mud=1}) assert(deep{drag=1,dig=0.5,climb=1
 local V=Settings.valid assert(V("hard.grip",1) and not V("hard.grip",2) and not V("hard.grip",0/0) and not V("hard.grip","1") and not V("nope",1) and not V(1,1) and not V("hard.grip",{}))
 assert(V("rule","own") and not V("rule","x") and V("rain",0) and not V("rain",2) and V("type.suv","own") and not V("type.suv","x") and V("t_suv.dig",2) and not V("t_suv.dig",3))
 assert(V("addons","bandito=suv,bus=van") and not V("addons","bus=van,bus=suv") and not V("addons","animus=suv") and not V("addons","azure=suv") and not V("addons","zzz=suv") and not V("addons","bus=motorcycle") and not V("addons","bus=unlabelled") and not V("addons","bus") and not V("addons",1))
+assert(V("addons","animus=custom1,bus=custom8") and not V("addons","animus=custom9") and not V("addons","azure=custom1") and not V("addons","animus=custom1,animus=custom2"))
+assert(V("name.custom1","Buggies") and V("name.custom8","") and not V("name.custom9","x") and not V("name.suv","x") and not V("name.custom1","  ") and not V("name.custom1",("x"):rep(25)) and V("name.custom1",("é"):rep(24)) and not V("name.custom1","a\nb") and not V("name.custom1","\xff") and not V("name.custom1",3) and V("t_custom1.dig",2))
 for id,x in pairs(Settings.defaults) do assert(V(id,x),id) end
 """)
 
@@ -202,6 +204,9 @@ msg{act="set",changes={["type.suv"]="stock"}} step(15) assert(grip==1 and not fo
 msg{act="set",changes={["type.suv"]="own",["t_suv.grip"]=0.5}} step(120) assert(sent.state.uses=="own" and math.abs(sent.state.ground.grip-0.7)<1e-9,sent.state.ground.grip)
 msg{act="drop"} CAR=20 CARMODEL="bus" step(40) assert(sent.state.stock and sent.state.kind=="unlabelled") msg{act="set",changes={["type.unlabelled"]="shared"}} step(60) assert(sent.state.car and grip<0.7) msg{act="drop"} step(20) assert(sent.state.stock)
 msg{act="set",changes={addons="bus=suv"}} step(60) assert(sent.state.kind=="suv" and sent.state.car and grip<0.7) msg{act="set",changes={addons=""}} step(20) assert(sent.state.stock and sent.state.kind=="unlabelled" and grip==1) msg{act="drop"}
+-- A type made in the panel takes any vehicle, and counts only while it has a name.
+CAR=23 CARMODEL="aleutian" msg{act="set",changes={addons="aleutian=custom1",["name.custom1"]="Lifted",["type.custom1"]="own",["t_custom1.grip"]=0}} step(120) assert(sent.state.kind=="custom1" and sent.state.uses=="own" and sent.state.ground.grip==1)
+msg{act="set",changes={["name.custom1"]=""}} step(60) assert(sent.state.kind=="suv" and sent.state.uses=="shared") msg{act="drop"} CAR=20 CARMODEL="bus" step(20)
 CAR=21 CARMODEL="nosuchcar" step(40) assert(sent.state.stock and sent.state.vehicle=="Unknown model") CAR=22 CARMODEL="azure" step(40) assert(sent.state.other and not sent.state.stock) msg{act="drop"} CAR=9 CARMODEL="aleutian"
 -- Rain softens the ground by its share, unless switched off.
 step(60) local dry=sent.state.ground.grip ev["bogging:wet"](nil,{wet=1,byRain=1,rain=1,held=false,games=1}) step(30)

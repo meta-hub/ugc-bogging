@@ -120,6 +120,11 @@ TYPES = {
     { id = "motorcycle", label = "Motorbikes", uses = "stock" }, -- two wheels: the mod can't bog them yet
     { id = "unlabelled", label = "No type",    uses = "stock" },
 }
+-- Room for types an admin makes in the panel. One is there once it has a name.
+CUSTOM_TYPES = 8
+for i = 1, CUSTOM_TYPES do
+    TYPES[#TYPES + 1] = { id = "custom" .. i, label = "Custom", uses = "shared", custom = true }
+end
 
 TYPE_SLIDERS = {
     { id = "grip",  label = "Grip lost",                unit = "x", min = 0,   max = 2, step = 0.05 },

@@ -157,3 +157,5 @@ text { fill: currentColor; font-size: 14px; }
 .addons h3 { margin: 12px 0 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .finder { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 4px; }
+.head .name { flex: 1; min-width: 0; font-size: 18px; font-weight: 700; }
+.list .new { height: 40px; margin-top: 8px; justify-content: center; border: 1px solid; }

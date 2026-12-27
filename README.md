@@ -33,6 +33,7 @@ Admins are the players with `command.bogging.admin`, which `command` covers. The
 - set each type of vehicle to stock, to the shared values, or to multipliers of its own;
 - add vehicles the game data gives no type, such as buggies and trucks, to any type but
   motorbikes;
+- make up to 8 types of their own, with any vehicles that can bog in them;
 - choose whether players must use the server's values or may tune their own;
 - hold the ground dry, wet or soaked, or let it follow the rain.
 

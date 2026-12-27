@@ -29,7 +29,7 @@ function draw(what, attributes, ...inside) {
 
 let config = null, names = [], server = null, v = 0, admin = false, live = {}, edits = {}
 let ground = { wet: 0, byRain: 0, rain: 0, held: false, games: 0 }, look = null, state = null
-let focused = false, debug = false, page = "vehicles", chosen = {}, clip = null, full = true, search = "", adding = false
+let focused = false, debug = false, page = "vehicles", chosen = {}, clip = null, full = true, search = "", adding = false, sure = false
 let limits = {}, titles = {}, askedFor = null, navSign = null
 
 // Values ----------------------------------------------------------------------
@@ -45,7 +45,12 @@ const USES = { stock: "Stock", shared: "Shared", own: "Own" }
 // "bandito=suv,bus=van" as [["bandito", "suv"], ...].
 const pairsOf = text => text ? text.split(",").map(p => p.split("=")) : []
 
+// The types there are: the game's, and those made here, which have a name.
+const allTypes = () => config.types.filter(t => !t.custom || value("name." + t.id))
+const typeName = t => t?.custom ? value("name." + t.id) || live["name." + t.id] || "Your own type" : t?.label
+
 function shown(id, x) {
+    if (id.startsWith("name.")) return x || "None"
     if (id === "addons") return `${pairsOf(x).length} vehicle${pairsOf(x).length === 1 ? "" : "s"}`
     if (id === "rule") return x === "own" ? "Each player" : "The server"
     if (id === "rain") return x ? "On" : "Off"
@@ -54,7 +59,7 @@ function shown(id, x) {
 function pageOf(id) {
     if (id === "rule") return "server"
     if (id === "rain" || id.endsWith(".rain") || config.rainSliders.some(d => d.id === id)) return "weather"
-    if (id === "addons" || id.startsWith("type.") || id.startsWith("t_")) return "vehicles"
+    if (id === "addons" || id.startsWith("name.") || id.startsWith("type.") || id.startsWith("t_")) return "vehicles"
     if (id.includes(".")) return config.surfaces.some(s => id.startsWith(s.id + ".")) ? "ground" : "tyres"
     return config.sliders.find(d => d.id === id)?.group === "dig" ? "dig" : "mud"
 }
@@ -120,8 +125,8 @@ const pick = (label, on, go, disabled) => h("button", { type: "button", "aria-pr
 function titleOf(id) {
     if (id === "rule") return "Who sets the values"
     if (id === "rain") return "Rain changes the ground"
-    if (id === "addons") return "Add-on vehicles"
-    return titles[id] ?? id
+    if (id === "addons") return "Vehicles moved to another type"
+    return titles[id]?.() ?? id
 }
 function difference(id, undo) {
     return h("div.line", null, h("span.grow", null, titleOf(id)),
@@ -159,28 +164,33 @@ const draws = {
     },
 
     vehicles() {
-        const at = chosen.vehicles ??= state?.kind && config.types.some(t => t.id === state.kind) ? state.kind : config.types[0].id
-        const added = Object.fromEntries(pairsOf(value("addons")))
-        const inType = id => names.filter(n => !config.never[n.type] && (n.type ?? added[n.model] ?? "unlabelled") === id)
+        const types = allTypes(), there = id => types.some(t => t.id === id)
+        if (!there(chosen.vehicles)) chosen.vehicles = there(state?.kind) ? state.kind : types[0].id
+        const at = chosen.vehicles, added = Object.fromEntries(pairsOf(value("addons")).filter(([, to]) => there(to)))
+        const inType = id => names.filter(n => !config.never[n.type] && (added[n.model] ?? n.type ?? "unlabelled") === id)
+        const free = config.types.find(t => t.custom && !there(t.id))
         const type = config.types.find(t => t.id === at), uses = value("type." + at), locked = !canEdit(), mine = inType(at)
         const own = () => Object.fromEntries(config.typeSliders.map(d => [d.id, value(`t_${at}.${d.id}`)]))
         const copied = clip?.from === at && config.typeSliders.every(d => clip.values[d.id] === own()[d.id])
         const bike = at === "motorcycle"
         return [h("p.soft", null, "Choose which vehicles bog, and how badly. Boats, aircraft, trailers and bicycles are never affected."),
             h("div.beside", null,
-                h("div.list", null, config.types.map(t => {
+                h("div.list", null, types.map(t => {
                     const u = value("type." + t.id)
-                    const b = pick("", t.id === at, () => { chosen.vehicles = t.id; search = ""; adding = false; drawPage() })
+                    const b = pick("", t.id === at, () => { chosen.vehicles = t.id; search = ""; adding = sure = false; drawPage() })
                     b.classList.toggle("here", t.id === state?.kind)
-                    b.append(t.label, h("span.soft.small", null, String(inType(t.id).length)), h(`span.tag.${u}`, null, USES[u]))
+                    b.append(h("span.called", null, typeName(t)), h("span.soft.small", null, String(inType(t.id).length)), h(`span.tag.${u}`, null, USES[u]))
                     return b
-                })),
+                }),
+                    !locked && h("button.sec.hot.new", { type: "button", disabled: !free, title: free ? "" : "You have as many as there's room for", onclick: () => make(free) }, "New type")),
                 h("div.detail", null,
-                    h("div.head", null, h("h2", null, type.label),
+                    h("div.head", null, type.custom ? named(type, locked) : h("h2", null, type.label),
                         !locked && !bike && clip && clip.from !== at && h("button.sec.hot", { type: "button", onclick: () => change({ ["type." + at]: "own", ...Object.fromEntries(Object.entries(clip.values).map(([k, x]) => [`t_${at}.${k}`, x])) }, true) },
-                            `Paste from ${config.types.find(t => t.id === clip.from).label}`),
-                        !locked && uses === "own" && h("button.sec", { type: "button", onclick: () => { clip = { from: at, values: own() }; drawPage() } }, copied ? "Copied" : "Copy values")),
+                            `Paste from ${typeName(config.types.find(t => t.id === clip.from))}`),
+                        !locked && uses === "own" && h("button.sec", { type: "button", onclick: () => { clip = { from: at, values: own() }; drawPage() } }, copied ? "Copied" : "Copy values"),
+                        !locked && type.custom && h("button.sec", { type: "button", onclick: () => { if (sure) unmake(type); else { sure = true; drawPage() } } }, sure ? "Really delete?" : "Delete")),
                     h("p.soft", null, at === "unlabelled" ? "Buses, trucks, buggies and others the game data gives no type. To move one, open the type you want it in and add it there."
+                        : type.custom && !mine.length ? "No vehicles yet. Any vehicle that can bog can go in, whatever its type."
                         : mine.slice(0, 3).map(n => n.label).join(", ") + (mine.length > 3 ? ` and ${mine.length - 3} more` : "")),
                     !bike && at !== "unlabelled" && addons(type, added, locked),
                     h("div.seg", null, [["stock", "Stock"], ["shared", "Shared values"], ["own", "Own values"]].map(([id, label]) => pick(label, uses === id, () => change({ ["type." + at]: id }, true), locked || bike))),
@@ -258,7 +268,36 @@ function sets(name, all, sliders, intro, now) {
             h("div.one", null, sliders.map(d => slider(`${at}.${d.id}`, d, () => tag(one))), one.soaked && slider(at + ".rain", config.soakSlider))))]
 }
 
-// Vehicles without a type of their own, put in this one.
+// Types made here: a name, and vehicles from anywhere.
+function make(t) {
+    chosen.vehicles = t.id
+    search = ""; adding = true; sure = false
+    const taken = allTypes().map(typeName)
+    let name = "New type"
+    for (let i = 2; taken.includes(name); i++) name = `New type ${i}`
+    change({ ["name." + t.id]: name, ["type." + t.id]: "shared", ...Object.fromEntries(config.typeSliders.map(d => [`t_${t.id}.${d.id}`, 1])) }, true)
+    $("type-name").select()
+}
+function unmake(t) {
+    const ids = ["type." + t.id, ...config.typeSliders.map(d => `t_${t.id}.${d.id}`)]
+    if (clip?.from === t.id) clip = null
+    adding = sure = false
+    change({ ...Object.fromEntries(ids.map(id => [id, live[id]])), ["name." + t.id]: "", addons: value("addons").split(",").filter(p => p && !p.endsWith("=" + t.id)).join(",") }, true)
+}
+// Redrawing the page while its name is typed would take the focus.
+function named(t, locked) {
+    if (locked) return h("h2", null, typeName(t))
+    return h("input.fld.name", { type: "text", id: "type-name", "aria-label": "Name of this type", maxLength: 24, value: typeName(t),
+        oninput: e => {
+            const name = e.target.value.trim()
+            if (!name) return
+            change({ ["name." + t.id]: name })
+            document.querySelector(".list [aria-pressed=true] .called").textContent = name
+        },
+        onblur: e => { e.target.value = typeName(t) } })
+}
+
+// Vehicles put in this type: any in one made here, else those without a type.
 function addons(type, added, locked) {
     const put = (model, to) => {
         const next = { ...added }
@@ -266,22 +305,23 @@ function addons(type, added, locked) {
         else delete next[model]
         change({ addons: Object.entries(next).map(p => p.join("=")).sort().join(",") }, true)
     }
-    const mine = names.filter(n => !n.type && added[n.model] === type.id), free = names.filter(n => !n.type && !added[n.model])
-    const called = n => names.some(x => x !== n && !x.type && x.label === n.label) ? `${n.label} (${n.model})` : n.label
+    const mine = names.filter(n => added[n.model] === type.id)
+    const free = names.filter(n => !added[n.model] && (!n.type || type.custom && !config.never[n.type] && n.type !== "motorcycle"))
+    const called = n => names.some(x => x !== n && x.label === n.label) ? `${n.label} (${n.model})` : n.label
     const chip = (n, title, go, mark) => h("button.sec", { type: "button", disabled: locked, title, "aria-label": `${title}: ${called(n)}`, onclick: go }, called(n), h("span.soft", null, mark))
     const found = h("div.chips")
     const fill = () => {
-        const words = search.trim().toLowerCase(), hits = free.filter(n => `${n.label} ${n.brand ?? ""} ${n.model}`.toLowerCase().includes(words))
-        found.replaceChildren(...hits.map(n => chip(n, `Add to ${type.label}`, () => put(n.model, type.id), " +")),
-            ...(hits.length ? [] : [h("p.soft", null, words ? "No vehicle by that name in No type." : "Every vehicle from No type is in a type now.")]))
+        const words = search.trim().toLowerCase(), hits = (words ? free : free.filter(n => !n.type)).filter(n => `${n.label} ${n.brand ?? ""} ${n.model}`.toLowerCase().includes(words))
+        found.replaceChildren(...hits.map(n => chip(n, `Add to ${typeName(type)}`, () => put(n.model, type.id), " +")),
+            ...(hits.length ? [] : [h("p.soft", null, words ? "No vehicle by that name to add." : "Every vehicle from No type is in a type now.")]))
     }
     fill()
     if (locked && !mine.length) return null
-    return h("div.addons", null, h("h3", null, "Add-on vehicles"),
-        h("div.chips", null, mine.map(n => chip(n, `Take out of ${type.label}`, () => put(n.model), " \u00d7")),
-            !locked && h("button.sec.hot", { type: "button", "aria-expanded": String(adding), onclick: () => { adding = !adding; search = ""; drawPage() } }, adding ? "Done" : "Add from No type")),
+    return h("div.addons", null, h("h3", null, type.custom ? "Vehicles" : "Add-on vehicles"),
+        h("div.chips", null, mine.map(n => chip(n, `Take out of ${typeName(type)}`, () => put(n.model), " \u00d7")),
+            !locked && h("button.sec.hot", { type: "button", "aria-expanded": String(adding), onclick: () => { adding = !adding; search = ""; drawPage() } }, adding ? "Done" : type.custom ? "Add vehicles" : "Add from No type")),
         !locked && adding && h("div.finder", null,
-            h("input.fld", { type: "text", placeholder: "Find a vehicle", "aria-label": "Find a vehicle from No type", value: search, oninput: e => { search = e.target.value; fill() } }), found))
+            h("input.fld", { type: "text", placeholder: type.custom ? "Find any vehicle (No type is listed below)" : "Find a vehicle", "aria-label": "Find a vehicle to add", value: search, oninput: e => { search = e.target.value; fill() } }), found))
 }
 
 function drawPage() {
@@ -400,7 +440,7 @@ function drawDebug() {
     if ($("debug").hidden || !config) return
     const s = state
     if (!s?.car) {
-        const type = config.types.find(t => t.id === s?.kind)?.label
+        const type = typeName(config.types.find(t => t.id === s?.kind))
         $("what").replaceChildren(h("h1", null, s?.vehicle ?? "Bogging"),
             h("p.soft", { style: "margin-top: 6px" }, s?.error ? "Script error: " + s.error : s?.stock ? `${type} are set to Stock, so the mod leaves this alone.` : s?.other ? "The mod can't bog this kind of vehicle." : "Drive a car to see what the ground does to it."))
         $("why").replaceChildren()
@@ -454,7 +494,7 @@ function drawDebug() {
             ["Rain now", `${n(ground.rain)}, from ${ground.games} game${ground.games === 1 ? "" : "s"}`], ["Ground wetness", `${percent(wet)}, ${ground.held ? "held by an admin" : "follows the rain"}`],
             ["Rain has made it", surface?.soaked ? `${percent(s.pool?.soaked ?? 0)} like ${soakedLabel(surface).toLowerCase()}` : "no different"]),
         ...rows("Sent to the game", ["Grip", `${n(s.gripSent)}, tyre data: ${TYRES[s.tyres] ?? s.tyres}`], ["Slowing the car", `${n(s.slowing)} m/s²`], ["Frame", `${n(s.frame, 1)} ms`]),
-        ...rows("Where the values come from", ["Vehicle", `${s.vehicle}, ${type?.label ?? "-"}`], ["This type uses", s.uses === "own" ? "Its own values" : "Shared values"],
+        ...rows("Where the values come from", ["Vehicle", `${s.vehicle}, ${typeName(type) ?? "-"}`], ["This type uses", s.uses === "own" ? "Its own values" : "Shared values"],
             ["Values", changes().length ? `Push ${v} and ${changes().length} of ${admin ? "your draft" : "your own"}` : v ? `Server, push ${v}` : "The mod's own"]))
 }
 
@@ -528,7 +568,7 @@ let keptFor = null
 ugc.onMessage(m => {
     if (m.config) {
         config = m.config
-        const add = (id, d, title) => { limits[id] = d; titles[id] = title }
+        const add = (id, d, title) => { limits[id] = d; titles[id] = typeof title === "function" ? title : () => title }
         const low = d => d.label.toLowerCase()
         for (const d of [...config.sliders, ...config.rainSliders]) add(d.id, d, d.label)
         for (const s of config.surfaces) {
@@ -537,8 +577,9 @@ ugc.onMessage(m => {
         }
         for (const s of config.tyres) for (const d of config.tyreSliders) add(`${s.id}.${d.id}`, d, `${s.label} tyres: ${low(d)}`)
         for (const t of config.types) {
-            titles["type." + t.id] = t.label
-            for (const d of config.typeSliders) add(`t_${t.id}.${d.id}`, d, `${t.label}: ${low(d)}`)
+            titles["type." + t.id] = () => typeName(t)
+            if (t.custom) titles["name." + t.id] = () => "Your own type"
+            for (const d of config.typeSliders) add(`t_${t.id}.${d.id}`, d, () => `${typeName(t)}: ${low(d)}`)
         }
     }
     if (m.names) names = m.names.map(([model, label, brand, type]) => ({ model, label: label ?? model, brand, type }))
