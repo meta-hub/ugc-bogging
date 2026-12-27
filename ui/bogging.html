@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bogging</title>
+<link rel="stylesheet" href="bogging.css">
+</head>
+<body hidden>
+<aside>
+  <h1><span id="surface">Bogging</span><span id="speed"></span></h1>
+  <p id="note" class="dim"></p>
+  <div id="read">
+    <div class="bar" id="depth"><span>Dug in</span><i><b></b></i><output></output></div>
+    <div class="bar" id="spin"><span>Wheelspin</span><i><b></b></i><output></output></div>
+    <div class="bar" id="mud"><span>Tyre mud</span><i><b></b></i><output></output></div>
+    <div class="bar" id="grip"><span>Grip</span><i><b></b></i><output></output></div>
+    <div class="bar" id="drag"><span>Drag</span><i><b></b></i><output></output></div>
+  </div>
+  <div id="wheels"><span></span><span></span><span></span><span></span></div>
+  <dl id="why"></dl>
+  <section id="tuning">
+    <nav><button data-tab="surface">Ground</button><button data-tab="dig">Digging in</button><button data-tab="tyres">Tyres</button></nav>
+    <div id="which"></div>
+    <div id="sliders"></div>
+    <footer>
+      <button id="leave">Drive (F4)</button><button id="free">Free the car</button><button id="on"></button>
+      <button id="reset">Reset sliders</button><button id="hide">Hide</button>
+    </footer>
+  </section>
+  <p id="hint" class="dim">F4: sliders</p>
+</aside>
+<script src="bogging.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: #eef2f5; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; }
+[hidden] { display: none !important; }
+aside { position: absolute; right: 24px; top: 24px; width: 380px; max-height: calc(100% - 48px); box-sizing: border-box; overflow-y: auto; padding: 14px 16px; border-radius: 8px; background: rgba(14, 18, 22, 0.88); }
+h1 { display: flex; justify-content: space-between; margin: 0; font-size: 16px; }
+p { margin: 6px 0; overflow-wrap: anywhere; }
+.dim { color: #a9b8c3; font-size: 12px; }
+.stuck h1, .stuck #depth { color: #ffb35c; }
+.bar { display: grid; grid-template-columns: 76px 1fr 44px; align-items: center; gap: 8px; }
+.bar i { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.bar b { display: block; height: 100%; width: 0; background: #8fc1dd; }
+.stuck #depth b { background: #ffb35c; }
+#wheels { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0; font-size: 12px; }
+#wheels span { padding: 3px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); overflow-wrap: anywhere; }
+#why { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 0; font-size: 12px; }
+#why dt { color: #a9b8c3; }
+#why dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+output { text-align: right; font-variant-numeric: tabular-nums; }
+nav, #which, footer { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+#which button { padding: 3px 8px; font-size: 12px; }
+button { padding: 5px 10px; border: 1px solid #6b7f8d; border-radius: 4px; background: transparent; color: inherit; font: inherit; }
+button:hover, button.on { background: #35566b; }
+button.here { border-color: #ffb35c; }
+.slider { margin: 8px 0; }
+.slider div { display: flex; justify-content: space-between; gap: 8px; }
+.slider.changed output { color: #ffb35c; }
+input[type="range"] { width: 100%; margin: 2px 0 0; box-sizing: border-box; }
+body:not(.focused) #tuning, body.focused #hint { display: none; }

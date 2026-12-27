@@ -1,0 +1,323 @@
+local DRIVER = -1
+local PROBE_FLAGS = 1        -- as the game's scripts pass when they compare materials
+local SAMPLE_EVERY = 100     -- ms between looks at the ground
+local SHOW_EVERY = 150       -- ms between readouts
+local KEEP_GRIP = 500        -- ms: the grip goes back 3 s after the last call
+local FORGET = 4             -- metres a car can be moved, undriven, and still be in its hole
+
+local GAS, BRAKE = Hash.joaat("INPUT_VEH_ACCELERATE"), Hash.joaat("INPUT_VEH_BRAKE")
+
+-- Near the wheels, from the car's middle: right, forward.
+local POINTS = { { -0.8, 1.4 }, { 0.8, 1.4 }, { -0.8, -1.4 }, { 0.8, -1.4 } }
+
+-- Tuning ----------------------------------------------------------------------
+
+local tune, surfaces, limits = {}, {}, {}
+local function defaults()
+    for _, d in ipairs(SLIDERS) do
+        tune[d.id], limits[d.id] = d.value, d
+    end
+    for _, d in ipairs(SURFACES) do
+        local s = {}
+        for _, l in ipairs(SURFACE_SLIDERS) do
+            s[l.id], limits[d.id .. "." .. l.id] = d[l.id], l
+        end
+        surfaces[d.id] = s
+    end
+end
+defaults()
+
+local function set(id, value)
+    local l = type(id) == "string" and limits[id]
+    if not l or type(value) ~= "number" or not (value >= l.min and value <= l.max) then
+        return false
+    end
+    local surface, field = id:match("^(%w+)%.(%w+)$")
+    if surface then
+        surfaces[surface][field] = value
+    else
+        tune[id] = value
+    end
+    return true
+end
+
+local function values()
+    local out = {}
+    for id in pairs(limits) do
+        local surface, field = id:match("^(%w+)%.(%w+)$")
+        if surface then
+            out[id] = surfaces[surface][field]
+        else
+            out[id] = tune[id]
+        end
+    end
+    return out
+end
+
+-- The game --------------------------------------------------------------------
+
+-- A client without the N310 fix would write to a bad address: four arguments
+-- never reach the game, and a fixed client says there are too many.
+local function canRead()
+    local ok, why = pcall(MISC.GetGroundZAndMaterialFor3dCoord, { x = 0, y = 0, z = 0 }, 1, 0, "check")
+    return not ok and tostring(why):find("too many", 1, true) ~= nil
+end
+
+local function driven()
+    local ped = PLAYER.PlayerPedId()
+    if PED.IsPedInAnyVehicle(ped, false, false, false) then
+        local car = PED.GetVehiclePedIsUsing(ped, false)
+        if VEHICLE.GetPedInVehicleSeat(car, DRIVER) == ped
+            and not VEHICLE.IsThisModelABoat(ENTITY.GetEntityModel(car)) then
+            return car
+        end
+    end
+end
+
+local logged = {}
+local function under(car)
+    local sum, n, names, main = { grip = 0, drag = 0, sink = 0, crawl = 0, mud = 0 }, 0, {}, {}
+    for i, p in ipairs(POINTS) do
+        local at = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = p[1], y = p[2], z = 0.3 })
+        local found, z, material, flags = MISC.GetGroundZAndMaterialFor3dCoord(at, PROBE_FLAGS, 0)
+        names[i] = "-"
+        if found and at.z - z < 3 then
+            local surface, name, unknown = materialOf(material, flags)
+            names[i] = name
+            main[surface] = (main[surface] or 0) + 1
+            n = n + 1
+            for k, v in pairs(surfaces[surface]) do
+                sum[k] = sum[k] + v
+            end
+            if not logged[material] then
+                logged[material] = true
+                Log.info(("ground %s: %s%s, flags=%d at %.1f, %.1f, %.1f"):format(name, surface,
+                    unknown and " (unknown)" or "", flags, at.x, at.y, at.z))
+            end
+        end
+    end
+    if n == 0 then
+        return nil, names
+    end
+    for k, v in pairs(sum) do
+        sum[k] = v / n
+    end
+    local most, best = 0, nil
+    for _, d in ipairs(SURFACES) do
+        if (main[d.id] or 0) > most then
+            most, best = main[d.id], d.id
+        end
+    end
+    return sum, names, best
+end
+
+-- Each car keeps its hole and its muddy tyres while the player is out of it.
+local cars = {}
+local function stateOf(car, at)
+    local s = cars[car]
+    if not s then
+        for c in pairs(cars) do
+            if not ENTITY.DoesEntityExist(c) then
+                cars[c] = nil
+            end
+        end
+        s = Model.new()
+        cars[car] = s
+    elseif s.at and (at.x - s.at.x) ^ 2 + (at.y - s.at.y) ^ 2 > FORGET ^ 2 then
+        s.depth, s.settled, s.stuck = 0, 0, false
+    end
+    return s
+end
+
+local gripState = "ready"
+local gripAsked, gripWas, gripFound = -math.huge, nil, nil
+local function giveGrip(now, grip)
+    grip = math.max(0.05, math.floor(grip * 50 + 0.5) / 50)
+    if grip == gripWas and now - gripAsked < KEEP_GRIP then
+        return
+    end
+    gripAsked, gripWas = now, grip
+    local ok, found = pcall(Vehicles.tyreGripProbe, grip, grip)
+    local state = not ok and "none" or found > 0 and "ready" or found == 0 and "searching" or "missing"
+    gripFound = ok and found or nil
+    if state ~= gripState then
+        gripState = state
+        Log.info(("grip: %s %s"):format(state, tostring(found)))
+    end
+end
+
+local function pedals()
+    return PAD.GetControlNormal(0, GAS) or 0, PAD.GetControlNormal(0, BRAKE) or 0
+end
+
+-- The panel -------------------------------------------------------------------
+
+local on, shown, focused = true, false, false
+
+local function focus(yes)
+    focused = yes
+    UI.focus(yes)
+    UI.send({ focused = yes, shown = shown })
+end
+
+local function open()
+    if shown and focused then
+        focus(false)
+    else
+        shown = true
+        focus(true)
+    end
+end
+
+Commands.register({ name = "bogging", key = "F4", help = "Open or leave the bogging readout and its sliders", run = open })
+
+local readable = false
+Commands.register({
+    name = "bogmark",
+    help = "Note the ground under you in the log, with what it looks like",
+    params = { { name = "words", type = "rest" } },
+    run = function(_, args)
+        local at = ENTITY.GetEntityCoords(PLAYER.PlayerPedId(), true)
+        if readable then
+            local found, _, material, flags = MISC.GetGroundZAndMaterialFor3dCoord(at, PROBE_FLAGS, 0)
+            if found then
+                local surface, name = materialOf(material, flags)
+                Log.info(("mark: %s (%s) flags=%d at %.1f, %.1f, %.1f: %s"):format(name, surface, flags, at.x, at.y,
+                    at.z, args.words))
+            end
+        end
+    end,
+})
+
+local current -- the state of the car being driven
+local changed = {}
+local function logChanged()
+    local out = {}
+    for id, v in pairs(changed) do
+        out[#out + 1] = ("%s=%g"):format(id, v)
+    end
+    if #out > 0 then
+        table.sort(out)
+        Log.info("tuned: " .. table.concat(out, " "))
+        changed = {}
+    end
+end
+
+Events.on("ui:message", function(_, d)
+    if type(d) ~= "table" then
+        return
+    end
+    if d.act == "ready" then
+        -- What this player tuned before, kept by the page.
+        if type(d.saved) == "table" then
+            for id, v in pairs(d.saved) do
+                if set(id, v) then
+                    changed[id] = v
+                end
+            end
+            logChanged()
+        end
+        UI.send({ surfaces = SURFACES, surfaceSliders = SURFACE_SLIDERS, sliders = SLIDERS, values = values(),
+            shown = shown, focused = focused, on = on })
+    elseif d.act == "set" and set(d.id, d.value) then
+        changed[d.id] = d.value
+    elseif d.act == "reset" then
+        defaults()
+        changed = {}
+        Log.info("tuned: back to config.lua")
+        UI.send({ values = values() })
+    elseif d.act == "free" and current then
+        current.depth, current.settled, current.stuck = 0, 0, false
+    elseif d.act == "on" and type(d.on) == "boolean" then
+        on = d.on
+    elseif d.act == "leave" then
+        logChanged()
+        focus(false)
+    elseif d.act == "hide" then
+        logChanged()
+        shown = false
+        focus(false)
+    end
+end)
+
+Events.on("resource:stopping", function()
+    UI.close()
+end)
+
+-- Every frame -----------------------------------------------------------------
+
+Thread.spawn(function()
+    readable = canRead()
+    if not readable then
+        Log.warn("bogging: off, this client can't read the ground (needs N310)")
+        return
+    end
+    UI.open("ui/bogging.html")
+    local before, sampled, sent = Timer.now(), -math.huge, -math.huge
+    local ground, names, main
+    local wasStuck = false
+    while true do
+        local now = Timer.now()
+        local dt = math.min(0.1, math.max(0.001, (now - before) / 1000))
+        before = now
+        local car = on and driven() or nil
+        if not car then
+            current = nil
+            if shown and now - sent >= SHOW_EVERY then
+                sent = now
+                UI.send({ state = { car = false } })
+            end
+            Thread.sleep(200)
+            before = Timer.now()
+        else
+            local at = ENTITY.GetEntityCoords(car, true)
+            if not current or cars[car] ~= current then
+                current, sampled = stateOf(car, at), -math.huge
+            end
+            local s = current
+            s.at = at
+            if now - sampled >= SAMPLE_EVERY then
+                sampled = now
+                ground, names, main = under(car)
+            end
+            local v = ENTITY.GetEntitySpeedVector(car, false)
+            local nose = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = 0, y = 1, z = 0 })
+            local ahead = v.x * (nose.x - at.x) + v.y * (nose.y - at.y)
+            local speed = math.sqrt(v.x * v.x + v.y * v.y)
+            -- The brake pedal drives it backwards once it has stopped.
+            local gas, brake = pedals()
+            local throttle, along = gas, ahead
+            if brake > gas and ahead < 0.5 then
+                throttle, along = brake, -ahead
+            elseif brake > 0.1 then
+                throttle = 0
+            end
+            local air, water = ENTITY.IsEntityInAir(car), ENTITY.IsEntityInWater(car)
+            Model.step(s, {
+                dt = dt, speed = speed, along = along, throttle = throttle, ground = ground,
+                air = air, water = water,
+            }, tune)
+            giveGrip(now, s.grip)
+            local a = air and 0 or Model.slowing(s, speed, dt, tune)
+            if a > 0 then
+                ENTITY.ApplyForceToEntityCenterOfMass(car, 0, { x = -v.x / speed * a, y = -v.y / speed * a, z = 0 },
+                    false, false, true, false)
+            end
+            if s.stuck ~= wasStuck then
+                wasStuck = s.stuck
+                Log.info(("%s: depth %.2f on %s, throttle %.2f, %.1f m/s"):format(s.stuck and "stuck" or "out", s.depth,
+                    tostring(main), throttle, speed))
+            end
+            if shown and now - sent >= SHOW_EVERY then
+                sent = now
+                UI.send({ state = {
+                    car = true, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
+                    depth = s.depth, mud = s.mud, stuck = s.stuck, grip = s.grip, drag = s.drag, tyres = gripState,
+                    gas = gas, brake = brake, along = along, air = air, water = water, ground = ground, why = s.why,
+                    slowing = a, gripSent = gripWas, records = gripFound, frame = dt * 1000,
+                } })
+            end
+            Thread.sleep(0)
+        end
+    end
+end)
