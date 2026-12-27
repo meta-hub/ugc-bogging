@@ -89,6 +89,13 @@ function change(set, redraw) {
 
 // Pieces ----------------------------------------------------------------------
 
+// The same row, only to look at. x: nothing where it has no meaning.
+function fixed(d, x) {
+    const input = h("input", { type: "range", "aria-label": d.label, min: d.min, max: d.max, step: d.step, disabled: true })
+    input.value = x ?? d.min
+    return h("div.slider", null, h("div", null, h("span.soft", null, d.label), h("output.soft", null, x == null ? "Not used" : plain(x, d))), input)
+}
+
 function slider(id, d = limits[id], after) {
     const input = h("input", { type: "range", id: "v-" + id, min: d.min, max: d.max, step: d.step, disabled: !may(id) })
     const out = h("output"), back = h("button.tiny", { type: "button", disabled: !may(id), onclick: () => { change({ [id]: live[id] }); show() } })
@@ -177,9 +184,10 @@ const draws = {
                     h("div.seg", null, [["stock", "Stock"], ["shared", "Shared values"], ["own", "Own values"]].map(([id, label]) => pick(label, uses === id, () => change({ ["type." + at]: id }, true), locked || bike))),
                     h("p", null, bike ? "Bikes stay stock: the mod can only bog vehicles with four wheels so far."
                         : uses === "stock" ? "The mod leaves these alone: the game's own grip, no digging in."
-                        : uses === "shared" ? "These use the Ground, Tyres and Digging in values as they are."
+                        : uses === "shared" ? "These use the Ground, Tyres and Digging in values as they are, so all are at 1." + (locked ? "" : " Choose Own values to change them.")
                         : "Each slider multiplies the shared values, so 1 x is the same as everyone else."),
-                    uses === "own" && h("div.one", null, config.typeSliders.map(d => slider(`t_${at}.${d.id}`, d))),
+                    // Shared is 1 for all of them; stock is none of it, so nothing to climb out of.
+                    h("div.one", null, config.typeSliders.map(d => uses === "own" ? slider(`t_${at}.${d.id}`, d) : fixed(d, uses === "shared" ? 1 : d.id === "climb" ? null : 0))),
                     (at === "offroad" || at === "unlabelled") && models(at, off, mine, locked))),
         ]
     },
