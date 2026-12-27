@@ -7,8 +7,7 @@ local FORGET = 4             -- metres a car can be moved, undriven, and still b
 
 local GAS, BRAKE = Hash.joaat("INPUT_VEH_ACCELERATE"), Hash.joaat("INPUT_VEH_BRAKE")
 
--- Near the wheels, from the car's middle: right, forward.
-local POINTS = { { -0.8, 1.4 }, { 0.8, 1.4 }, { -0.8, -1.4 }, { 0.8, -1.4 } }
+local WHEELS = { "wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr" }
 
 -- Tuning ----------------------------------------------------------------------
 
@@ -67,19 +66,40 @@ local function driven()
     local ped = PLAYER.PlayerPedId()
     if PED.IsPedInAnyVehicle(ped, false, false, false) then
         local car = PED.GetVehiclePedIsUsing(ped, false)
-        if VEHICLE.GetPedInVehicleSeat(car, DRIVER) == ped
-            and not VEHICLE.IsThisModelABoat(ENTITY.GetEntityModel(car)) then
+        if VEHICLE.GetPedInVehicleSeat(car, DRIVER) == ped then
             return car
         end
     end
 end
 
+-- Where its wheels are, from its middle: false for one it hasn't. Nil without
+-- any: a boat or a bike, left alone.
+local function wheelsOf(car)
+    local out, any = {}, false
+    for i, name in ipairs(WHEELS) do
+        out[i] = false
+        local hash = Hash.joaat(name)
+        local bone = ENTITY.GetEntityBoneIndexByName(car, hash >= 0x80000000 and hash - 0x100000000 or hash)
+        if type(bone) == "number" and bone >= 0 then
+            local at = ENTITY.GetWorldPositionOfEntityBone(car, bone)
+            local p = ENTITY.GetOffsetFromEntityGivenWorldCoords(car, { x = at.x, y = at.y, z = at.z })
+            if math.abs(p.x) < 5 and math.abs(p.y) < 15 and math.abs(p.z) < 5 then
+                out[i], any = { x = p.x, y = p.y }, true
+            end
+        end
+    end
+    return any and out or nil
+end
+
 local logged = {}
-local function under(car)
+local function under(car, wheels)
     local sum, n, names, main = { grip = 0, drag = 0, sink = 0, crawl = 0, mud = 0 }, 0, {}, {}
-    for i, p in ipairs(POINTS) do
-        local at = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = p[1], y = p[2], z = 0.3 })
-        local found, z, material, flags = MISC.GetGroundZAndMaterialFor3dCoord(at, PROBE_FLAGS, 0)
+    for i, p in ipairs(wheels) do
+        local at = p and ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = p.x, y = p.y, z = 0.3 })
+        local found, z, material, flags = false, nil, nil, nil
+        if at then
+            found, z, material, flags = MISC.GetGroundZAndMaterialFor3dCoord(at, PROBE_FLAGS, 0)
+        end
         names[i] = "-"
         if found and at.z - z < 3 then
             local surface, name, unknown = materialOf(material, flags)
@@ -122,7 +142,9 @@ local function stateOf(car, at)
             end
         end
         s = Model.new()
+        s.wheels = wheelsOf(car)
         cars[car] = s
+        Log.info(s.wheels and "car with wheels" or "vehicle without a car's wheels: left alone")
     elseif s.at and (at.x - s.at.x) ^ 2 + (at.y - s.at.y) ^ 2 > FORGET ^ 2 then
         s.depth, s.settled, s.stuck = 0, 0, false
     end
@@ -246,6 +268,79 @@ end)
 
 -- Every frame -----------------------------------------------------------------
 
+local sampled, sent = -math.huge, -math.huge
+local ground, names, main
+local wasStuck = false
+
+-- One frame; how long to sleep after it, ms.
+local function frame(now, dt)
+    local car = on and driven() or nil
+    if not car then
+        current = nil
+        if shown and now - sent >= SHOW_EVERY then
+            sent = now
+            UI.send({ state = { car = false } })
+        end
+        return 200
+    else
+        local at = ENTITY.GetEntityCoords(car, true)
+        if not current or cars[car] ~= current then
+            current, sampled = stateOf(car, at), -math.huge
+        end
+        local s = current
+        s.at = at
+        if not s.wheels then
+            if shown and now - sent >= SHOW_EVERY then
+                sent = now
+                UI.send({ state = { car = false, other = true } })
+            end
+            return 200
+        end
+        if now - sampled >= SAMPLE_EVERY then
+            sampled = now
+            ground, names, main = under(car, s.wheels)
+        end
+        local v = ENTITY.GetEntitySpeedVector(car, false)
+        local nose = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = 0, y = 1, z = 0 })
+        local ahead = v.x * (nose.x - at.x) + v.y * (nose.y - at.y)
+        local speed = math.sqrt(v.x * v.x + v.y * v.y)
+        -- The brake pedal drives it backwards once it has stopped.
+        local gas, brake = pedals()
+        local throttle, along = gas, ahead
+        if brake > gas and ahead < 0.5 then
+            throttle, along = brake, -ahead
+        elseif brake > 0.1 then
+            throttle = 0
+        end
+        local air, water = ENTITY.IsEntityInAir(car), ENTITY.IsEntityInWater(car)
+        Model.step(s, {
+            dt = dt, speed = speed, along = along, throttle = throttle, ground = ground,
+            air = air, water = water,
+        }, tune)
+        giveGrip(now, s.grip)
+        local a = air and 0 or Model.slowing(s, speed, dt, tune)
+        if a > 0 then
+            ENTITY.ApplyForceToEntityCenterOfMass(car, 0, { x = -v.x / speed * a, y = -v.y / speed * a, z = 0 },
+                false, false, true, false)
+        end
+        if s.stuck ~= wasStuck then
+            wasStuck = s.stuck
+            Log.info(("%s: depth %.2f on %s, throttle %.2f, %.1f m/s"):format(s.stuck and "stuck" or "out", s.depth,
+                tostring(main), throttle, speed))
+        end
+        if shown and now - sent >= SHOW_EVERY then
+            sent = now
+            UI.send({ state = {
+                car = true, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
+                depth = s.depth, mud = s.mud, stuck = s.stuck, grip = s.grip, drag = s.drag, tyres = gripState,
+                gas = gas, brake = brake, along = along, air = air, water = water, ground = ground, why = s.why,
+                slowing = a, gripSent = gripWas, records = gripFound, frame = dt * 1000,
+            } })
+        end
+        return 0
+    end
+end
+
 Thread.spawn(function()
     readable = canRead()
     if not readable then
@@ -253,71 +348,25 @@ Thread.spawn(function()
         return
     end
     UI.open("ui/bogging.html")
-    local before, sampled, sent = Timer.now(), -math.huge, -math.huge
-    local ground, names, main
-    local wasStuck = false
+    local before, failed = Timer.now(), nil
     while true do
         local now = Timer.now()
         local dt = math.min(0.1, math.max(0.001, (now - before) / 1000))
         before = now
-        local car = on and driven() or nil
-        if not car then
-            current = nil
-            if shown and now - sent >= SHOW_EVERY then
-                sent = now
-                UI.send({ state = { car = false } })
-            end
-            Thread.sleep(200)
-            before = Timer.now()
+        local ok, rest = pcall(frame, now, dt)
+        if ok then
+            Thread.sleep(rest)
         else
-            local at = ENTITY.GetEntityCoords(car, true)
-            if not current or cars[car] ~= current then
-                current, sampled = stateOf(car, at), -math.huge
+            -- Shown in the panel too: a silent one looks like an empty readout.
+            if tostring(rest) ~= failed then
+                failed = tostring(rest)
+                Log.error("bogging: " .. failed)
             end
-            local s = current
-            s.at = at
-            if now - sampled >= SAMPLE_EVERY then
-                sampled = now
-                ground, names, main = under(car)
-            end
-            local v = ENTITY.GetEntitySpeedVector(car, false)
-            local nose = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = 0, y = 1, z = 0 })
-            local ahead = v.x * (nose.x - at.x) + v.y * (nose.y - at.y)
-            local speed = math.sqrt(v.x * v.x + v.y * v.y)
-            -- The brake pedal drives it backwards once it has stopped.
-            local gas, brake = pedals()
-            local throttle, along = gas, ahead
-            if brake > gas and ahead < 0.5 then
-                throttle, along = brake, -ahead
-            elseif brake > 0.1 then
-                throttle = 0
-            end
-            local air, water = ENTITY.IsEntityInAir(car), ENTITY.IsEntityInWater(car)
-            Model.step(s, {
-                dt = dt, speed = speed, along = along, throttle = throttle, ground = ground,
-                air = air, water = water,
-            }, tune)
-            giveGrip(now, s.grip)
-            local a = air and 0 or Model.slowing(s, speed, dt, tune)
-            if a > 0 then
-                ENTITY.ApplyForceToEntityCenterOfMass(car, 0, { x = -v.x / speed * a, y = -v.y / speed * a, z = 0 },
-                    false, false, true, false)
-            end
-            if s.stuck ~= wasStuck then
-                wasStuck = s.stuck
-                Log.info(("%s: depth %.2f on %s, throttle %.2f, %.1f m/s"):format(s.stuck and "stuck" or "out", s.depth,
-                    tostring(main), throttle, speed))
-            end
-            if shown and now - sent >= SHOW_EVERY then
-                sent = now
-                UI.send({ state = {
-                    car = true, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
-                    depth = s.depth, mud = s.mud, stuck = s.stuck, grip = s.grip, drag = s.drag, tyres = gripState,
-                    gas = gas, brake = brake, along = along, air = air, water = water, ground = ground, why = s.why,
-                    slowing = a, gripSent = gripWas, records = gripFound, frame = dt * 1000,
-                } })
-            end
-            Thread.sleep(0)
+            UI.send({ state = { car = false, error = failed } })
+            Thread.sleep(1000)
+        end
+        if not ok or rest > 0 then
+            before = Timer.now()
         end
     end
 end)

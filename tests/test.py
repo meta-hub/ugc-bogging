@@ -89,18 +89,21 @@ assert g.depthAfter(0, "wetmud", 600) == 0, "parked cars don't sink"
 C = lua54.LuaRuntime()
 C.execute(JOAAT)
 C.execute(r"""
-clock=0 NEW=true incar=true boat=false air=false water=false v={x=0,y=0,z=0} gas=0 brake=0 pos={x=0,y=0,z=1} forces={} grips={} FOUND=40
+CAR=9 clock=0 NEW=true incar=true boat=false air=false water=false v={x=0,y=0,z=0} gas=0 brake=0 pos={x=0,y=0,z=1} forces={} grips={} FOUND=40
 MAT=Hash.joaat("deform_mud_wet") sent={} logs={} cmds={} ev={}
 MISC={GetGroundZAndMaterialFor3dCoord=function(at,f,i,x) if x~=nil then error(NEW and "too many arguments" or "expected an entity") end assert(NEW) return true,at.z-0.8,MAT,513 end}
 PLAYER={PlayerPedId=function() return 1 end}
-PED={IsPedInAnyVehicle=function() return incar end,GetVehiclePedIsUsing=function() return 9 end}
-VEHICLE={GetPedInVehicleSeat=function() return 1 end,IsThisModelABoat=function() return boat end}
+PED={IsPedInAnyVehicle=function() return incar end,GetVehiclePedIsUsing=function() return CAR end}
+VEHICLE={GetPedInVehicleSeat=function() return 1 end,x=1}
 PAD={GetControlNormal=function(_,c) return c==Hash.joaat("INPUT_VEH_ACCELERATE") and gas or brake end}
-ENTITY={GetEntityModel=function() return 5 end,DoesEntityExist=function() return true end,GetEntityCoords=function() return pos end,
+ENTITY={GetEntityBoneIndexByName=function(c,h) assert(math.type(h)=="integer" and h>=-2^31 and h<2^31,"not an int32") if boat then return -1 end
+  for i,n in ipairs{"wheel_lf","wheel_rf","wheel_lr","wheel_rr"} do if Hash.joaat(n)&0xffffffff==h&0xffffffff then return i end end return -1 end,
+ GetWorldPositionOfEntityBone=function(c,i) return {x=pos.x+(i%2==1 and -0.9 or 0.9),y=pos.y+(i<3 and 1.7 or -1.6),z=pos.z-0.3} end,
+ GetOffsetFromEntityGivenWorldCoords=function(c,w) return {x=w.x-pos.x,y=w.y-pos.y,z=w.z-pos.z} end,DoesEntityExist=function() return true end,GetEntityCoords=function() return pos end,
  GetOffsetFromEntityInWorldCoords=function(c,o) return {x=pos.x+o.x,y=pos.y+o.y,z=pos.z+o.z} end,IsEntityInAir=function() return air end,IsEntityInWater=function() return water end,
  GetEntitySpeedVector=function() return v end,ApplyForceToEntityCenterOfMass=function(c,t,f) force=f end}
 Vehicles={tyreGripProbe=function(r,o) assert(r==o and r>=0.05 and r<=1) grip=r return FOUND end}
-Log={info=function(s) logs[#logs+1]=s end,warn=function(s) logs[#logs+1]="W "..s end}
+Log={info=function(s) logs[#logs+1]=s end,error=function(s) logs[#logs+1]="E "..s end,warn=function(s) logs[#logs+1]="W "..s end}
 UI={open=function() open=true end,close=function() open=false end,focus=function(b) foc=b end,send=function(d) for k,x in pairs(d) do sent[k]=x end end}
 Commands={register=function(c) cmds[c.name]=c end} Events={on=function(n,f) ev[n]=f end} Timer={now=function() return clock end}
 Thread={spawn=function(f) co=coroutine.create(f) end,sleep=function() coroutine.yield() end}
@@ -127,7 +130,9 @@ msg{act="set",id="hard.grip",value=0.5} msg{act="set",id="hard.grip",value=7} ms
 msg{act="leave"} assert(not foc and logs[#logs]:find("hard.grip=0.5",1,true),logs[#logs])
 msg{act="reset"} assert(sent.values["hard.grip"]==1 and sent.values.digSeconds==9)
 cmds.bogmark.run(nil,{words="a road"}) assert(logs[#logs]:find("mark: road_concrete %(hard%)"))
-grip=nil boat=true step(40) assert(not grip and not sent.state.car) boat=false step(3)
+grip=nil boat=true CAR=10 step(40) assert(not grip and not sent.state.car and sent.state.other) boat=false CAR=9 step(12) assert(grip and sent.state.car)
+local real=PAD.GetControlNormal PAD.GetControlNormal=function() error("number too small") end step(3) assert(logs[#logs]:find("^E bogging") and sent.state.error:find("too small"))
+PAD.GetControlNormal=real step(12) assert(sent.state.car)
 msg{act="on",on=false} step(3) grip=nil step(50) assert(not grip and not force) msg{act="on",on=true} step(3) assert(grip)
 msg{act="hide"} assert(sent.shown==false) incar=false step(3) assert(not force)
 """)

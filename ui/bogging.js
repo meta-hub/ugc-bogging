@@ -92,7 +92,7 @@ function read(s) {
     $("read").hidden = !s.car
     $("wheels").hidden = $("why").hidden = !s.car
     $("speed").textContent = s.car ? `${Math.round(s.speed)} km/h` : ""
-    $("note").textContent = !on ? "Off." : !s.car ? "Drive a car." : TYRES[s.tyres] ?? (s.stuck ? "Stuck: it needs a tow or a winch." : "")
+    $("note").textContent = !on ? "Off." : s.error ? "Script error: " + s.error : s.other ? "No car wheels on this: left alone." : !s.car ? "Drive a car." : TYRES[s.tyres] ?? (s.stuck ? "Stuck: it needs a tow or a winch." : "")
     if (!s.car) return void ($("surface").textContent = "Bogging")
     if (s.surface !== here) {
         here = s.surface
