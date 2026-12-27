@@ -3,6 +3,7 @@ local PROBE_FLAGS = 1        -- as the game's scripts pass when they compare mat
 local SAMPLE_EVERY = 100     -- ms between looks at the ground
 local SHOW_EVERY = 150       -- ms between readouts
 local KEEP_GRIP = 500        -- ms: the grip goes back 3 s after the last call
+local TYRES_EVERY = 3000     -- ms
 local FORGET = 4             -- metres a car can be moved, undriven, and still be in its hole
 
 local GAS, BRAKE = Hash.joaat("INPUT_VEH_ACCELERATE"), Hash.joaat("INPUT_VEH_BRAKE")
@@ -11,17 +12,20 @@ local WHEELS = { "wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr" }
 
 -- Tuning ----------------------------------------------------------------------
 
-local tune, surfaces, limits = {}, {}, {}
+local tune, sets, limits = {}, {}, {} -- sets: a surface's values, or a tyre family's, by id
+local ON = {}
 local function defaults()
     for _, d in ipairs(SLIDERS) do
         tune[d.id], limits[d.id] = d.value, d
     end
-    for _, d in ipairs(SURFACES) do
-        local s = {}
-        for _, l in ipairs(SURFACE_SLIDERS) do
-            s[l.id], limits[d.id .. "." .. l.id] = d[l.id], l
+    for _, of in ipairs({ { SURFACES, SURFACE_SLIDERS }, { TYRES, TYRE_SLIDERS } }) do
+        for _, d in ipairs(of[1]) do
+            local s = {}
+            for _, l in ipairs(of[2]) do
+                s[l.id], limits[d.id .. "." .. l.id] = d[l.id], l
+            end
+            sets[d.id], ON[d.id] = s, d.on
         end
-        surfaces[d.id] = s
     end
 end
 defaults()
@@ -31,9 +35,9 @@ local function set(id, value)
     if not l or type(value) ~= "number" or not (value >= l.min and value <= l.max) then
         return false
     end
-    local surface, field = id:match("^(%w+)%.(%w+)$")
-    if surface then
-        surfaces[surface][field] = value
+    local of, field = id:match("^(%w+)%.(%w+)$")
+    if of then
+        sets[of][field] = value
     else
         tune[id] = value
     end
@@ -43,9 +47,9 @@ end
 local function values()
     local out = {}
     for id in pairs(limits) do
-        local surface, field = id:match("^(%w+)%.(%w+)$")
-        if surface then
-            out[id] = surfaces[surface][field]
+        local of, field = id:match("^(%w+)%.(%w+)$")
+        if of then
+            out[id] = sets[of][field]
         else
             out[id] = tune[id]
         end
@@ -92,7 +96,7 @@ local function wheelsOf(car)
 end
 
 local logged = {}
-local function under(car, wheels)
+local function under(car, wheels, tyres)
     local sum, n, names, main = { grip = 0, drag = 0, sink = 0, crawl = 0, mud = 0 }, 0, {}, {}
     for i, p in ipairs(wheels) do
         local at = p and ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = p.x, y = p.y, z = 0.3 })
@@ -106,7 +110,7 @@ local function under(car, wheels)
             names[i] = name
             main[surface] = (main[surface] or 0) + 1
             n = n + 1
-            for k, v in pairs(surfaces[surface]) do
+            for k, v in pairs(Model.ground(sets[surface], ON[surface], tyres)) do
                 sum[k] = sum[k] + v
             end
             if not logged[material] then
@@ -149,6 +153,23 @@ local function stateOf(car, at)
         s.depth, s.settled, s.stuck = 0, 0, false
     end
     return s
+end
+
+-- The tyres may be changed in a mod shop: looked at again now and then.
+local function lookAtTyres(s, car, now)
+    if s.tyresAt and now - s.tyresAt < TYRES_EVERY then
+        return
+    end
+    s.tyresAt = now
+    local ok, parts = pcall(Vehicles.parts, car)
+    local family, name = "road", nil
+    if ok then
+        family, name = tyresAmong(parts)
+    end
+    if family ~= s.tyres or name ~= s.tyreName then
+        s.tyres, s.tyreName = family, name
+        Log.info(("tyres: %s (%s)"):format(name or ok and "none known among its parts" or tostring(parts), family))
+    end
 end
 
 local gripState = "ready"
@@ -239,7 +260,7 @@ Events.on("ui:message", function(_, d)
             end
             logChanged()
         end
-        UI.send({ surfaces = SURFACES, surfaceSliders = SURFACE_SLIDERS, sliders = SLIDERS, values = values(),
+        UI.send({ surfaces = SURFACES, surfaceSliders = SURFACE_SLIDERS, tyres = TYRES, tyreSliders = TYRE_SLIDERS, sliders = SLIDERS, values = values(),
             shown = shown, focused = focused, on = on })
     elseif d.act == "set" and set(d.id, d.value) then
         changed[d.id] = d.value
@@ -296,9 +317,11 @@ local function frame(now, dt)
             end
             return 200
         end
+        lookAtTyres(s, car, now)
+        local tyres = sets[s.tyres]
         if now - sampled >= SAMPLE_EVERY then
             sampled = now
-            ground, names, main = under(car, s.wheels)
+            ground, names, main = under(car, s.wheels, tyres)
         end
         local v = ENTITY.GetEntitySpeedVector(car, false)
         local nose = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = 0, y = 1, z = 0 })
@@ -306,16 +329,16 @@ local function frame(now, dt)
         local speed = math.sqrt(v.x * v.x + v.y * v.y)
         -- The brake pedal drives it backwards once it has stopped.
         local gas, brake = pedals()
-        local throttle, along = gas, ahead
+        local throttle, along, dir = gas, ahead, 1
         if brake > gas and ahead < 0.5 then
-            throttle, along = brake, -ahead
+            throttle, along, dir = brake, -ahead, -1
         elseif brake > 0.1 then
             throttle = 0
         end
         local air, water = ENTITY.IsEntityInAir(car), ENTITY.IsEntityInWater(car)
         Model.step(s, {
             dt = dt, speed = speed, along = along, throttle = throttle, ground = ground,
-            air = air, water = water,
+            air = air, water = water, dir = dir, dig = tyres.dig,
         }, tune)
         giveGrip(now, s.grip)
         local a = air and 0 or Model.slowing(s, speed, dt, tune)
@@ -334,7 +357,7 @@ local function frame(now, dt)
                 car = true, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
                 depth = s.depth, mud = s.mud, stuck = s.stuck, grip = s.grip, drag = s.drag, tyres = gripState,
                 gas = gas, brake = brake, along = along, air = air, water = water, ground = ground, why = s.why,
-                slowing = a, gripSent = gripWas, records = gripFound, frame = dt * 1000,
+                fitted = s.tyres, tyreName = s.tyreName, rock = s.rock, slowing = a, gripSent = gripWas, records = gripFound, frame = dt * 1000,
             } })
         end
         return 0

@@ -2,12 +2,12 @@ const $ = id => document.getElementById(id)
 const KEY = "bogging"
 let saved = {}
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* none, or not ours */ }
-let config = null, values = {}, tab = "surface", which = "wetmud", here = null, on = true
+let config = null, values = {}, tab = "surface", which = "wetmud", here = null, whichTyre = "road", fitted = null, on = true
 
 const keep = () => localStorage.setItem(KEY, JSON.stringify(saved))
 const start = id => {
     const [surface, field] = id.split(".")
-    return field ? config.surfaces.find(s => s.id === surface)[field] : config.sliders.find(s => s.id === id).value
+    return field ? [...config.surfaces, ...config.tyres].find(s => s.id === surface)[field] : config.sliders.find(s => s.id === id).value
 }
 const text = (v, d) => `${+v.toFixed(2)}${d.unit ? " " + d.unit : ""}`
 
@@ -36,17 +36,20 @@ function slider(id, d) {
 function draw() {
     if (!config) return
     for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.tab === tab)
-    $("which").hidden = tab !== "surface"
-    $("which").replaceChildren(...config.surfaces.map(s => {
+    const types = tab === "fitted"
+    $("which").hidden = tab !== "surface" && !types
+    $("which").replaceChildren(...(types ? config.tyres : config.surfaces).map(s => {
         const b = document.createElement("button")
         b.textContent = s.label
         b.dataset.id = s.id
-        b.classList.toggle("on", s.id === which)
-        b.classList.toggle("here", s.id === here)
-        b.addEventListener("click", () => { which = s.id; draw() })
+        b.classList.toggle("on", s.id === (types ? whichTyre : which))
+        b.classList.toggle("here", s.id === (types ? fitted : here))
+        b.addEventListener("click", () => { if (types) whichTyre = s.id; else which = s.id; draw() })
         return b
     }))
-    $("sliders").replaceChildren(...(tab === "surface"
+    $("sliders").replaceChildren(...(types
+        ? config.tyreSliders.map(d => slider(`${whichTyre}.${d.id}`, d))
+        : tab === "surface"
         ? config.surfaceSliders.map(d => slider(`${which}.${d.id}`, d))
         : config.sliders.filter(d => d.group === tab).map(d => slider(d.id, d))))
     $("on").textContent = on ? "Turn off" : "Turn on"
@@ -70,9 +73,10 @@ function why(s) {
     const rate = v => v === undefined ? "-" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)} %/s`
     return [
         ["Pedals", `gas ${n(s.gas)}, brake ${n(s.brake)}, used ${n(s.throttle)}`],
-        ["Wheels asked / car moving", `${n(w.wheels, 1)} / ${n(s.along, 1)} m/s`],
+        ["Tyres", `${s.tyreName ?? "not known"} (${config?.tyres.find(x => x.id === s.fitted)?.label ?? "-"})`],
+        ["Wheels now / wanted / car", `${n(w.wheels, 1)} / ${n(w.wanted, 1)} / ${n(s.along, 1)} m/s`],
         ["Wheels faster by", `${n(w.slip, 1)} m/s`],
-        ["Ground: grip, drag", g ? `${n(g.grip)}, ${n(g.drag)}` : "none"],
+        ["Ground with these tyres: grip, drag", g ? `${n(g.grip)}, ${n(g.drag)}` : "none"],
         ["Ground: deep, crawl, mud", g ? `${n(g.sink)}, ${n(g.crawl)}, ${n(g.mud)}` : "none"],
         ["Depth from wheelspin", rate(w.dig)],
         ["Depth from crawling", `${rate(w.crawl)} (settled ${n((w.settled ?? 0) * 100, 0)}%)`],
@@ -80,6 +84,7 @@ function why(s) {
         ["Tyre mud", rate(w.mudRate)],
         ["Grip = ground x depth x mud", `${n(g?.grip)} x ${n(w.timesDepth)} x ${n(w.timesMud)} = ${n(w.gripWant)}`],
         ["Grip given to the game", `${n(s.gripSent)} (${s.records ?? "-"} tyre records)`],
+        ["Rocking helps", `${n((s.rock ?? 0) * 100, 0)}% (hole's drag x ${n(w.timesRock)})`],
         ["Drag = ground + depth", `${n(g?.drag)} + ${n(w.depthDrag)} = ${n(w.dragWant)}`],
         ["Slowing the car now", `${n(s.slowing)} m/s2`],
         ["State", [s.stuck && "stuck", s.air && "in the air", s.water && "in water"].filter(Boolean).join(", ") || "rolling"],
@@ -94,9 +99,10 @@ function read(s) {
     $("speed").textContent = s.car ? `${Math.round(s.speed)} km/h` : ""
     $("note").textContent = !on ? "Off." : s.error ? "Script error: " + s.error : s.other ? "No car wheels on this: left alone." : !s.car ? "Drive a car." : TYRES[s.tyres] ?? (s.stuck ? "Stuck: it needs a tow or a winch." : "")
     if (!s.car) return void ($("surface").textContent = "Bogging")
-    if (s.surface !== here) {
+    if (s.surface !== here || s.fitted !== fitted) {
         here = s.surface
-        for (const b of $("which").children) b.classList.toggle("here", b.dataset.id === here)
+        fitted = s.fitted
+        for (const b of $("which").children) b.classList.toggle("here", b.dataset.id === (tab === "fitted" ? fitted : here))
     }
     $("surface").textContent = config?.surfaces.find(x => x.id === here)?.label ?? "No ground"
     const percent = v => `${Math.round(v * 100)}%`
@@ -137,6 +143,7 @@ ugc.onMessage(m => {
     if (m.focused !== undefined) {
         // Opened on the ground the car is on.
         if (m.focused && here) which = here
+        if (m.focused && fitted) whichTyre = fitted
         document.body.classList.toggle("focused", m.focused)
     }
     if (m.surfaces || m.values || m.focused) draw()

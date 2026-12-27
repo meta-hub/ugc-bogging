@@ -3,7 +3,7 @@ description = "Bogging: soft ground takes grip and drags, spinning wheels dig a 
 version = "0.1.0"
 
 [scripts]
-client = ["config.lua", "surfaces.lua", "model.lua", "client.lua"]
+client = ["config.lua", "surfaces.lua", "tyres.lua", "model.lua", "client.lua"]
 
 [files]
 ui = ["ui/bogging.html", "ui/bogging.css", "ui/bogging.js"]

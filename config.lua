@@ -3,18 +3,19 @@
 --
 -- grip: times the game's own grip on that ground. drag: m/s2 against the car.
 -- sink: how deep it can dig in, 1 being stuck. crawl: how fast driving slowly
--- sinks it, 1 being the crawl slider's full rate. mud: how muddy tyres get.
+-- sinks it, 1 being the crawl slider's full rate. mud: how muddy tyres get. on: which
+-- of the tyres' numbers below count there.
 SURFACES = {
-    { id = "hard",      label = "Tarmac, stone",   grip = 1.00, drag = 0.0, sink = 0.00, crawl = 0.0, mud = 0.0 },
-    { id = "gravel",    label = "Gravel",          grip = 0.80, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.0 },
-    { id = "dirt",      label = "Packed dirt",     grip = 0.85, drag = 0.3, sink = 0.00, crawl = 0.0, mud = 0.05 },
-    { id = "loosedirt", label = "Loose dirt",      grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.10 },
-    { id = "grass",     label = "Grass, leaves",   grip = 0.70, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.05 },
-    { id = "sand",      label = "Packed sand",     grip = 0.75, drag = 0.8, sink = 0.25, crawl = 0.0, mud = 0.0 },
-    { id = "loosesand", label = "Loose sand",      grip = 0.50, drag = 2.5, sink = 0.90, crawl = 0.0, mud = 0.0 },
-    { id = "hardmud",   label = "Hard mud",        grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.35 },
-    { id = "softmud",   label = "Soft mud",        grip = 0.35, drag = 3.0, sink = 1.00, crawl = 0.4, mud = 0.85 },
-    { id = "wetmud",    label = "Wet mud, swamp",  grip = 0.30, drag = 4.0, sink = 1.00, crawl = 1.0, mud = 1.00 },
+    { id = "hard",      label = "Tarmac, stone", on = "hard",   grip = 1.00, drag = 0.0, sink = 0.00, crawl = 0.0, mud = 0.0 },
+    { id = "gravel",    label = "Gravel", on = "mud",          grip = 0.80, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.0 },
+    { id = "dirt",      label = "Packed dirt", on = "mud",     grip = 0.85, drag = 0.3, sink = 0.00, crawl = 0.0, mud = 0.05 },
+    { id = "loosedirt", label = "Loose dirt", on = "mud",      grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.10 },
+    { id = "grass",     label = "Grass, leaves", on = "mud",   grip = 0.70, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.05 },
+    { id = "sand",      label = "Packed sand", on = "sand",     grip = 0.75, drag = 0.8, sink = 0.25, crawl = 0.0, mud = 0.0 },
+    { id = "loosesand", label = "Loose sand", on = "sand",      grip = 0.50, drag = 2.5, sink = 0.90, crawl = 0.0, mud = 0.0 },
+    { id = "hardmud",   label = "Hard mud", on = "mud",        grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.35 },
+    { id = "softmud",   label = "Soft mud", on = "mud",        grip = 0.35, drag = 3.0, sink = 1.00, crawl = 0.4, mud = 0.85 },
+    { id = "wetmud",    label = "Wet mud, swamp", on = "mud",  grip = 0.30, drag = 4.0, sink = 1.00, crawl = 1.0, mud = 1.00 },
 }
 
 SURFACE_SLIDERS = {
@@ -25,9 +26,31 @@ SURFACE_SLIDERS = {
     { id = "mud",   label = "Muddies tyres",   min = 0,    max = 1,  step = 0.05 },
 }
 
+-- What the tyres fitted change. mud, sand: how much of the grip that ground takes
+-- they still lose (drag follows, less). hard: times the grip on hard ground.
+-- dig: times how fast spinning them digs in.
+TYRES = {
+    { id = "road",       label = "Standard, truck",    mud = 1.00, sand = 1.00, hard = 1.00, dig = 1.00 },
+    { id = "slick",      label = "Sport, race, drag",  mud = 1.15, sand = 1.15, hard = 1.00, dig = 1.25 },
+    { id = "allterrain", label = "All-terrain, rally", mud = 0.92, sand = 0.90, hard = 0.95, dig = 0.80 },
+    { id = "extreme",    label = "Mud, extreme",       mud = 0.80, sand = 0.85, hard = 0.85, dig = 0.65 },
+    { id = "paddle",     label = "Sand, paddle",       mud = 0.95, sand = 0.60, hard = 0.80, dig = 0.60 },
+}
+
+TYRE_SLIDERS = {
+    { id = "mud",  label = "Grip lost in mud, dirt, grass", unit = "x", min = 0.2, max = 1.5, step = 0.05 },
+    { id = "sand", label = "Grip lost in sand",       unit = "x", min = 0.2, max = 1.5, step = 0.05 },
+    { id = "hard", label = "Grip on hard ground",     unit = "x", min = 0.5, max = 1,   step = 0.05 },
+    { id = "dig",  label = "Digs in this fast",       unit = "x", min = 0.2, max = 2,   step = 0.05 },
+}
+
 SLIDERS = {
     { id = "digSeconds",  group = "dig", label = "Full wheelspin digs in fully after", unit = "s", min = 2, max = 60, step = 1, value = 9 },
     { id = "spinSpeed",   group = "dig", label = "Wheel speed at full throttle", unit = "m/s", min = 5, max = 30, step = 1, value = 14 },
+    { id = "spinUp",      group = "dig", label = "Wheels spin up over, without grip", unit = "s", min = 0.2, max = 10, step = 0.1, value = 2.5 },
+    { id = "spinDown",    group = "dig", label = "Wheels stop spinning over", unit = "s", min = 0.1, max = 3, step = 0.1, value = 0.5 },
+    { id = "rockHelp",    group = "dig", label = "Rocking takes this much of the hole's drag", min = 0, max = 1, step = 0.05, value = 0.7 },
+    { id = "rockSeconds", group = "dig", label = "Rocking helps for", unit = "s", min = 0.3, max = 5, step = 0.1, value = 1.5 },
     { id = "spinFrom",    group = "dig", label = "Wheelspin that starts digging", unit = "m/s", min = 0, max = 10, step = 0.5, value = 3 },
     { id = "depthDrag",   group = "dig", label = "Drag added when deep", min = 0, max = 12, step = 0.5, value = 5 },
     { id = "depthGrip",   group = "dig", label = "Grip lost when deep", min = 0, max = 0.9, step = 0.05, value = 0.4 },
@@ -45,6 +68,7 @@ SLIDERS = {
     { id = "waterClean",  group = "tyres", label = "Water cleans faster by", unit = "x", min = 1, max = 20, step = 1, value = 6 },
 
     { id = "dragFull",    group = "tyres", label = "Drag is full from", unit = "m/s", min = 0.2, max = 5, step = 0.1, value = 2 },
+    { id = "dragSpeed",   group = "tyres", label = "Drag grows with speed, each m/s", unit = "x", min = 0, max = 0.3, step = 0.01, value = 0.05 },
     { id = "ease",        group = "tyres", label = "Ground changes ease in over", unit = "s", min = 0.05, max = 1.5, step = 0.05, value = 0.25 },
 }
 MOST_DRAG = 12 -- all of it together, so a winch still wins

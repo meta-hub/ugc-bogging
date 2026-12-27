@@ -6,38 +6,73 @@ Model = {}
 local function clamp(x, a, b) return x < a and a or x > b and b or x end
 
 function Model.new()
-    return { depth = 0, settled = 0, mud = 0, stuck = false, spin = 0, grip = 1, drag = 0, why = {} }
+    return { depth = 0, settled = 0, mud = 0, stuck = false, spin = 0, wheel = 0, rock = 0, since = 0, dir = 1, grip = 1, drag = 0, why = {} }
+end
+
+-- One wheel's ground: a surface's values as these tyres find it. `on` is mud,
+-- sand or hard.
+function Model.ground(surface, on, tyres)
+    local lost = on == "hard" and 1 or tyres[on]
+    return {
+        grip = clamp(on == "hard" and surface.grip * tyres.hard or 1 - (1 - surface.grip) * lost, 0.05, 1),
+        drag = surface.drag * (0.7 + 0.3 * lost),
+        sink = surface.sink, crawl = surface.crawl, mud = surface.mud,
+    }
 end
 
 -- s: the car's state, changed here. t: the sliders' values.
 -- i.dt seconds; i.speed m/s over the ground; i.along m/s towards where the
--- throttle drives it; i.throttle 0 to 1; i.air; i.water; i.ground: grip, drag,
+-- throttle drives it; i.throttle 0 to 1; i.dir 1 forwards, -1 back;
+-- i.dig: the tyres' digging; i.air; i.water; i.ground: grip, drag,
 -- sink, crawl and mud under its wheels, averaged (nil: none found).
 -- s.why keeps what went into the result, for the panel.
 function Model.step(s, i, t)
     if i.air or not i.ground then
-        s.spin, s.drag, s.why = 0, 0, {}
+        s.spin, s.wheel, s.drag, s.why = 0, 0, 0, {}
         return s
     end
     local g, dt, why = i.ground, i.dt, {}
     s.why = why
 
-    -- Wheelspin: how much faster the throttle turns the wheels than the car goes.
-    local slip = math.max(0, i.throttle * t.spinSpeed - i.along)
+    local metres = i.speed * dt
+
+    -- Rocking: turning round, once the car has moved a little, leaves a moment in
+    -- which its own rut holds it less.
+    s.since = s.since + metres
+    s.rock = math.max(0, s.rock - dt / t.rockSeconds)
+    if i.throttle > 0 and i.dir ~= s.dir then
+        s.dir, s.wheel = i.dir, 0
+        if s.since > 0.25 then
+            s.rock = 1
+        end
+        s.since = 0
+    end
+
+    -- The wheels turn as fast as the car rolls, and take time to spin faster:
+    -- a keyboard's throttle is all or nothing, so tapping it must not. The less
+    -- grip, the sooner they break loose.
+    local rolling = math.max(0, i.along)
+    local wanted = math.max(rolling, i.throttle * t.spinSpeed)
+    s.wheel = math.max(s.wheel, rolling)
+    if i.throttle > 0 and s.wheel < wanted then
+        s.wheel = math.min(wanted, s.wheel + t.spinSpeed / t.spinUp * i.throttle * (1 - s.grip) * dt)
+    elseif s.wheel > wanted then
+        s.wheel = math.max(wanted, s.wheel - t.spinSpeed / t.spinDown * dt)
+    end
+    local slip = math.max(0, s.wheel - i.along)
     s.spin = i.throttle > 0 and clamp((slip - t.spinFrom) / math.max(0.1, t.spinSpeed - t.spinFrom), 0, 1) or 0
 
     why.settled = s.settled
-    why.wheels, why.slip = i.throttle * t.spinSpeed, slip
+    why.wheels, why.wanted, why.slip = s.wheel, wanted, slip
 
     -- Digging in: by wheelspin, as deep as the ground lets it.
     local was = s.depth
     if s.depth < g.sink then
-        s.depth = math.min(g.sink, s.depth + s.spin * g.sink * dt / t.digSeconds)
+        s.depth = math.min(g.sink, s.depth + s.spin * (i.dig or 1) * g.sink * dt / t.digSeconds)
     end
     why.dig, was = (s.depth - was) / dt, s.depth
     -- By crawling: only where the ground is that boggy, very slowly. Rolling
     -- doesn't climb out of what it settled, until it rolls faster than that.
-    local metres = i.speed * dt
     local most = math.min(g.sink, t.crawlMost)
     if i.speed >= t.crawlBelow then
         s.settled = math.max(0, s.settled - metres / t.climbMetres)
@@ -75,7 +110,8 @@ function Model.step(s, i, t)
     -- Mud matters where the ground isn't mud itself.
     why.timesDepth = 1 - s.depth * t.depthGrip
     why.timesMud = 1 - s.mud * (1 - g.mud) * t.muddyGrip
-    why.depthDrag = s.depth * t.depthDrag
+    why.timesRock = 1 - s.rock * t.rockHelp
+    why.depthDrag = s.depth * t.depthDrag * why.timesRock
     local grip = g.grip * why.timesDepth * why.timesMud
     local drag = math.min(MOST_DRAG, g.drag + why.depthDrag)
     why.gripWant, why.dragWant = clamp(grip, 0.05, 1), drag
@@ -90,7 +126,7 @@ function Model.slowing(s, speed, dt, t)
     if speed <= 0 then
         return 0
     end
-    local a = s.drag * math.min(1, speed / t.dragFull)
+    local a = math.min(MOST_DRAG, s.drag * (1 + speed * t.dragSpeed)) * math.min(1, speed / t.dragFull)
     if s.stuck then
         a = math.max(a, t.stuckDrag)
     end
