@@ -29,7 +29,7 @@ function draw(what, attributes, ...inside) {
 
 let config = null, names = [], server = null, v = 0, admin = false, live = {}, edits = {}
 let ground = { wet: 0, byRain: 0, rain: 0, held: false, games: 0 }, look = null, state = null
-let focused = false, debug = false, page = "vehicles", chosen = {}, clip = null, full = true
+let focused = false, debug = false, page = "vehicles", chosen = {}, clip = null, full = true, search = "", adding = false
 let limits = {}, titles = {}, askedFor = null, navSign = null
 
 // Values ----------------------------------------------------------------------
@@ -42,7 +42,11 @@ const plain = (x, d) => `${+Number(x).toFixed(2)}${d?.unit ? " " + d.unit : ""}`
 const percent = x => `${Math.round(x * 100)}%`
 const USES = { stock: "Stock", shared: "Shared", own: "Own" }
 
+// "bandito=suv,bus=van" as [["bandito", "suv"], ...].
+const pairsOf = text => text ? text.split(",").map(p => p.split("=")) : []
+
 function shown(id, x) {
+    if (id === "addons") return `${pairsOf(x).length} vehicle${pairsOf(x).length === 1 ? "" : "s"}`
     if (id === "rule") return x === "own" ? "Each player" : "The server"
     if (id === "rain") return x ? "On" : "Off"
     return USES[x] ?? plain(x, limits[id])
@@ -50,7 +54,7 @@ function shown(id, x) {
 function pageOf(id) {
     if (id === "rule") return "server"
     if (id === "rain" || id.endsWith(".rain") || config.rainSliders.some(d => d.id === id)) return "weather"
-    if (id.startsWith("type.") || id.startsWith("t_")) return "vehicles"
+    if (id === "addons" || id.startsWith("type.") || id.startsWith("t_")) return "vehicles"
     if (id.includes(".")) return config.surfaces.some(s => id.startsWith(s.id + ".")) ? "ground" : "tyres"
     return config.sliders.find(d => d.id === id)?.group === "dig" ? "dig" : "mud"
 }
@@ -116,6 +120,7 @@ const pick = (label, on, go, disabled) => h("button", { type: "button", "aria-pr
 function titleOf(id) {
     if (id === "rule") return "Who sets the values"
     if (id === "rain") return "Rain changes the ground"
+    if (id === "addons") return "Add-on vehicles"
     return titles[id] ?? id
 }
 function difference(id, undo) {
@@ -155,7 +160,8 @@ const draws = {
 
     vehicles() {
         const at = chosen.vehicles ??= state?.kind && config.types.some(t => t.id === state.kind) ? state.kind : config.types[0].id
-        const inType = id => names.filter(n => !config.never[n.type] && (n.type ?? "unlabelled") === id)
+        const added = Object.fromEntries(pairsOf(value("addons")))
+        const inType = id => names.filter(n => !config.never[n.type] && (n.type ?? added[n.model] ?? "unlabelled") === id)
         const type = config.types.find(t => t.id === at), uses = value("type." + at), locked = !canEdit(), mine = inType(at)
         const own = () => Object.fromEntries(config.typeSliders.map(d => [d.id, value(`t_${at}.${d.id}`)]))
         const copied = clip?.from === at && config.typeSliders.every(d => clip.values[d.id] === own()[d.id])
@@ -164,7 +170,7 @@ const draws = {
             h("div.beside", null,
                 h("div.list", null, config.types.map(t => {
                     const u = value("type." + t.id)
-                    const b = pick("", t.id === at, () => { chosen.vehicles = t.id; drawPage() })
+                    const b = pick("", t.id === at, () => { chosen.vehicles = t.id; search = ""; adding = false; drawPage() })
                     b.classList.toggle("here", t.id === state?.kind)
                     b.append(t.label, h("span.soft.small", null, String(inType(t.id).length)), h(`span.tag.${u}`, null, USES[u]))
                     return b
@@ -174,8 +180,9 @@ const draws = {
                         !locked && !bike && clip && clip.from !== at && h("button.sec.hot", { type: "button", onclick: () => change({ ["type." + at]: "own", ...Object.fromEntries(Object.entries(clip.values).map(([k, x]) => [`t_${at}.${k}`, x])) }, true) },
                             `Paste from ${config.types.find(t => t.id === clip.from).label}`),
                         !locked && uses === "own" && h("button.sec", { type: "button", onclick: () => { clip = { from: at, values: own() }; drawPage() } }, copied ? "Copied" : "Copy values")),
-                    h("p.soft", null, at === "unlabelled" ? "Buses, trucks, buggies and others the game data gives no type."
+                    h("p.soft", null, at === "unlabelled" ? "Buses, trucks, buggies and others the game data gives no type. To move one, open the type you want it in and add it there."
                         : mine.slice(0, 3).map(n => n.label).join(", ") + (mine.length > 3 ? ` and ${mine.length - 3} more` : "")),
+                    !bike && at !== "unlabelled" && addons(type, added, locked),
                     h("div.seg", null, [["stock", "Stock"], ["shared", "Shared values"], ["own", "Own values"]].map(([id, label]) => pick(label, uses === id, () => change({ ["type." + at]: id }, true), locked || bike))),
                     h("p", null, bike ? "Bikes stay stock: the mod can only bog vehicles with four wheels so far."
                         : uses === "stock" ? "The mod leaves these alone: the game's own grip, no digging in."
@@ -249,6 +256,32 @@ function sets(name, all, sliders, intro, now) {
         h("div.detail", null, h("div.head", null, h("h2", null, one.label)),
             h("p.soft", null, at === "liquidmud" ? "What other mud turns into under enough water." : at === now() ? "You're on it now." : ""),
             h("div.one", null, sliders.map(d => slider(`${at}.${d.id}`, d, () => tag(one))), one.soaked && slider(at + ".rain", config.soakSlider))))]
+}
+
+// Vehicles without a type of their own, put in this one.
+function addons(type, added, locked) {
+    const put = (model, to) => {
+        const next = { ...added }
+        if (to) next[model] = to
+        else delete next[model]
+        change({ addons: Object.entries(next).map(p => p.join("=")).sort().join(",") }, true)
+    }
+    const mine = names.filter(n => !n.type && added[n.model] === type.id), free = names.filter(n => !n.type && !added[n.model])
+    const called = n => names.some(x => x !== n && !x.type && x.label === n.label) ? `${n.label} (${n.model})` : n.label
+    const chip = (n, title, go, mark) => h("button.sec", { type: "button", disabled: locked, title, "aria-label": `${title}: ${called(n)}`, onclick: go }, called(n), h("span.soft", null, mark))
+    const found = h("div.chips")
+    const fill = () => {
+        const words = search.trim().toLowerCase(), hits = free.filter(n => `${n.label} ${n.brand ?? ""} ${n.model}`.toLowerCase().includes(words))
+        found.replaceChildren(...hits.map(n => chip(n, `Add to ${type.label}`, () => put(n.model, type.id), " +")),
+            ...(hits.length ? [] : [h("p.soft", null, words ? "No vehicle by that name in No type." : "Every vehicle from No type is in a type now.")]))
+    }
+    fill()
+    if (locked && !mine.length) return null
+    return h("div.addons", null, h("h3", null, "Add-on vehicles"),
+        h("div.chips", null, mine.map(n => chip(n, `Take out of ${type.label}`, () => put(n.model), " \u00d7")),
+            !locked && h("button.sec.hot", { type: "button", "aria-expanded": String(adding), onclick: () => { adding = !adding; search = ""; drawPage() } }, adding ? "Done" : "Add from No type")),
+        !locked && adding && h("div.finder", null,
+            h("input.fld", { type: "text", placeholder: "Find a vehicle", "aria-label": "Find a vehicle from No type", value: search, oninput: e => { search = e.target.value; fill() } }), found))
 }
 
 function drawPage() {

@@ -31,6 +31,8 @@ Admins are the players with `command.bogging.admin`, which `command` covers. The
 - change any value, feel it on their own car first, then **push** it to everyone, and go
   back to one of the last 8 pushes;
 - set each type of vehicle to stock, to the shared values, or to multipliers of its own;
+- add vehicles the game data gives no type, such as buggies and trucks, to any type but
+  motorbikes;
 - choose whether players must use the server's values or may tune their own;
 - hold the ground dry, wet or soaked, or let it follow the rain.
 

@@ -2,7 +2,8 @@
 -- may be. The server checks what an admin pushes with this, the client what a
 -- player tunes. Ids: "digSeconds" (SLIDERS, RAIN_SLIDERS), "dirt.grip" (a
 -- surface or a tyre family), "type.suv" (what a type of vehicle uses),
--- "t_suv.grip" (its own values), "rule", "rain".
+-- "t_suv.grip" (its own values), "addons" (models without a type put in one:
+-- "bandito=suv,bus=van"), "rule", "rain".
 Settings = { defaults = {}, limits = {} }
 
 -- Only an admin changes these: who decides, and the rain's clock, which the
@@ -36,7 +37,32 @@ for _, d in ipairs(TYPES) do
         D["t_" .. d.id .. "." .. l.id], L["t_" .. d.id .. "." .. l.id] = 1, l
     end
 end
-D.rule, D.rain = "server", 1
+D.rule, D.rain, D.addons = "server", 1, ""
+
+-- Only models the Vehicles mod gives no type, and only into types that can bog.
+local loose, takes = {}, {}
+for _, row in ipairs(NAMES) do
+    loose[row[1]] = row[4] == nil
+end
+for _, d in ipairs(TYPES) do
+    takes[d.id] = d.id ~= "unlabelled" and d.id ~= "motorcycle"
+end
+
+-- { model = type }, or nil when the text isn't right.
+function Settings.addons(text)
+    if type(text) ~= "string" or #text > 4000 then
+        return nil
+    end
+    local out = {}
+    for part in text:gmatch("[^,]+") do
+        local model, kind = part:match("^([%w_]+)=([%w_]+)$")
+        if not model or not loose[model] or not takes[kind] or out[model] then
+            return nil
+        end
+        out[model] = kind
+    end
+    return out
+end
 
 local USES = { stock = true, shared = true, own = true }
 function Settings.valid(id, value)
@@ -50,6 +76,8 @@ function Settings.valid(id, value)
         return value == "server" or value == "own"
     elseif id == "rain" then
         return value == 0 or value == 1
+    elseif id == "addons" then
+        return Settings.addons(value) ~= nil
     end
     return USES[value] == true
 end
