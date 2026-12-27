@@ -3,32 +3,49 @@
 <head>
 <meta charset="utf-8">
 <title>Bogging</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'">
 <link rel="stylesheet" href="bogging.css">
 </head>
-<body hidden>
-<aside>
-  <h1><span id="surface">Bogging</span><span id="speed"></span></h1>
-  <p id="note" class="dim"></p>
-  <div id="read">
-    <div class="bar" id="depth"><span>Dug in</span><i><b></b></i><output></output></div>
-    <div class="bar" id="spin"><span>Wheelspin</span><i><b></b></i><output></output></div>
-    <div class="bar" id="mud"><span>Tyre mud</span><i><b></b></i><output></output></div>
-    <div class="bar" id="grip"><span>Grip</span><i><b></b></i><output></output></div>
-    <div class="bar" id="drag"><span>Drag</span><i><b></b></i><output></output></div>
-  </div>
-  <div id="wheels"><span></span><span></span><span></span><span></span></div>
-  <dl id="why"></dl>
-  <section id="tuning">
-    <nav><button data-tab="surface">Ground</button><button data-tab="dig">Digging in</button><button data-tab="fitted">Tyre types</button><button data-tab="tyres">Mud, drag</button></nav>
-    <div id="which"></div>
-    <div id="sliders"></div>
-    <footer>
-      <button id="leave">Drive (F4)</button><button id="free">Free the car</button><button id="on"></button>
-      <button id="reset">Reset sliders</button><button id="hide">Hide</button>
-    </footer>
+<body>
+<main id="window" aria-label="Bogging" hidden>
+  <header>
+    <h1>Bogging</h1>
+    <span id="badge"></span>
+    <p id="who" class="soft grow"></p>
+    <label class="check"><input type="checkbox" id="keep-debug">Debug while driving</label>
+    <button type="button" class="sec" id="drive">Drive (F4)</button>
+  </header>
+  <nav aria-label="Sections"></nav>
+  <section id="page"></section>
+  <footer>
+    <p class="grow"><b id="foot"></b> <span id="foot-more" class="soft"></span></p>
+    <button type="button" class="sec" id="drop"></button>
+    <button type="button" class="pri" id="push">Push to everyone</button>
+  </footer>
+</main>
+
+<div id="debug" hidden>
+  <aside id="what" aria-label="What the car is doing"></aside>
+  <aside id="why" aria-label="Why"></aside>
+</div>
+<div id="bar" hidden>
+  <button type="button" class="sec" id="less"></button>
+  <button type="button" class="sec" id="mark">Mark ground</button>
+  <button type="button" class="sec" id="free">Free the car</button>
+  <button type="button" class="sec" id="settings">Settings</button>
+  <button type="button" class="pri" id="drive2">Drive (F4)</button>
+</div>
+
+<div id="ask" hidden>
+  <section aria-label="Push to everyone">
+    <h2 id="ask-title"></h2>
+    <p class="soft">It takes effect at once, including for anyone driving. Players who join later get it too.</p>
+    <div id="ask-list" class="scroll"></div>
+    <label class="check" id="ask-replace"><input type="checkbox" id="replace"><span><b>Replace players' own values</b><br><span class="soft">They can change them again afterwards.</span></span></label>
+    <div class="end"><button type="button" class="sec" id="cancel">Cancel</button><button type="button" class="pri" id="confirm">Push</button></div>
   </section>
-  <p id="hint" class="dim">F4: sliders</p>
-</aside>
+</div>
+<div id="toast" role="status" hidden></div>
 <script src="bogging.js"></script>
 </body>
 </html>

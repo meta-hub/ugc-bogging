@@ -16,14 +16,31 @@ wheels dig it in until it is stuck, and mud stays on the tyres for a while.
   Mud that only looks wet (the game's `mud_wet`) is damp mud: slippery, not deep.
 - **Muddy tyres** lose grip on hard ground until they have rolled clean.
 
-F4 or `/bogging` opens the readout: every value the script works with. With the sliders
-open, what you change applies at once and is kept on your PC; closing them logs it as
-`tuned:` in `ugc.log`. `/bogmark <words>` notes the ground under you in the log.
+- **Rain** wets the ground and it dries again. Each surface moves towards a wetter one:
+  packed dirt to damp mud, soft mud towards liquid mud; loose sand gets firmer. Players'
+  games say how hard it rains, and the server takes the middle and keeps one wetness for
+  everyone, the whole map alike.
+- **Types of vehicle** (the Vehicles mod's) are stock, use the shared values, or multiply
+  them with their own. Off-road is a type of your own: put any models in it. By default
+  SUVs, pickups, quads and Off-road bog, and the rest is stock.
 
-**Not there yet.** Rain and wet ground. Wheelspin is worked out from the pedals and the
-speed: scripts can't read the wheels. Grip is one value for every car on the player's PC,
-traffic included, not one per wheel. It needs a client and
-ViceHook with `Vehicles.setTyreGrip` (gta6-ugc-mp N311).
+**The panel** is on F4 or `/bogging`. Its Debug page shows every value the script works
+with, and stays on screen while driving if you like. `/bogmark <words>` notes the ground
+under you in the log.
 
-`python tests/test.py` drives the model in a made-up car and the client in a made-up game
-(needs `lupa`).
+**Who sets the values.** Players with `command.bogging.admin` (which `command` covers) are
+admins: what they change counts on their own car until they push it to everyone. They
+choose whether players must use the server's values or may tune their own, can replace
+the players' own with a push, go back to one of the last 8 pushes, and hold the ground
+dry, wet or soaked whatever the weather. Players' own values and admins' drafts are kept
+on their PC, for each server; pushes are kept in the server's `resource-data/bogging`.
+Anything never pushed is as `config.lua` has it. Leaving the panel logs what was changed
+as `tuned:` in `ugc.log`.
+
+**Limits.** Wheelspin is worked out from the pedals and the speed: scripts can't read the
+wheels. Grip is one value for every car on the player's PC, traffic included, not one per
+wheel. Bikes can't bog. It needs the Vehicles mod, and a client and ViceHook with
+`Vehicles.setTyreGrip` (player Beta 0.1.60).
+
+`python tests/test.py` drives the model in a made-up car, the client in a made-up game
+and the server with made-up players (needs `lupa`).

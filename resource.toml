@@ -1,9 +1,22 @@
+dependencies = ["vehicles"]
+
 [resource]
-description = "Bogging: soft ground takes grip and drags, spinning wheels dig a car in until it is stuck, and mud stays on the tyres for a while. F4 opens the readout and its sliders. Needs a client with Vehicles.setTyreGrip."
-version = "0.1.0"
+description = "Bogging: soft ground takes grip and drags, spinning wheels dig a car in until it is stuck, mud stays on the tyres, and rain softens the ground. F4 or /bogging opens the panel. Admins (command.bogging.admin) set the values for everyone, for each type of vehicle, or let players tune their own. Needs the Vehicles mod, and a client with Vehicles.setTyreGrip (Beta 0.1.60)."
+version = "0.2.0"
 
 [scripts]
-client = ["config.lua", "surfaces.lua", "tyres.lua", "model.lua", "client.lua"]
+shared = ["@vehicles/names.lua", "config.lua", "settings.lua"] # names.lua sets NAMES
+server = ["server.lua"]
+client = ["surfaces.lua", "tyres.lua", "model.lua", "client.lua"]
 
 [files]
-ui = ["ui/bogging.html", "ui/bogging.css", "ui/bogging.js"]
+ui = [
+    "ui/bogging.html",
+    "ui/bogging.css",
+    "ui/bogging.js",
+    "ui/fonts/Barlow-400.latin.woff2",
+    "ui/fonts/Barlow-600.latin.woff2",
+    "ui/fonts/Barlow-700.latin.woff2",
+    "ui/fonts/BarlowCondensed-600.latin.woff2",
+    "ui/fonts/BarlowCondensed-700.latin.woff2",
+]

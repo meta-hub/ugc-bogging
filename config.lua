@@ -6,18 +6,30 @@
 -- sinks it, 1 being the crawl slider's full rate. mud: how muddy tyres get.
 -- flood: how much of it turns to liquid mud under enough water. on: which
 -- of the tyres' numbers below count there.
+-- soaked: what rain makes of it, another surface or these values; rain: how far
+-- it gets there on fully soaked ground.
 SURFACES = {
-    { id = "hard",      label = "Tarmac, stone", on = "hard",   grip = 1.00, drag = 0.0, sink = 0.00, crawl = 0.0, mud = 0.0, flood = 0.0 },
-    { id = "gravel",    label = "Gravel", on = "mud",          grip = 0.80, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.0, flood = 0.0 },
-    { id = "dirt",      label = "Packed dirt", on = "mud",     grip = 0.85, drag = 0.3, sink = 0.00, crawl = 0.0, mud = 0.05, flood = 0.4 },
-    { id = "loosedirt", label = "Loose dirt", on = "mud",      grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.10, flood = 0.6 },
-    { id = "grass",     label = "Grass, leaves", on = "mud",   grip = 0.70, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.05, flood = 0.4 },
-    { id = "sand",      label = "Packed sand", on = "sand",     grip = 0.75, drag = 0.8, sink = 0.25, crawl = 0.0, mud = 0.0, flood = 0.0 },
-    { id = "loosesand", label = "Loose sand", on = "sand",      grip = 0.50, drag = 2.5, sink = 0.90, crawl = 0.0, mud = 0.0, flood = 0.0 },
-    { id = "hardmud",   label = "Hard mud", on = "mud",        grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.35, flood = 0.7 },
-    { id = "softmud",   label = "Soft mud",        on = "mud", grip = 0.40, drag = 2.2, sink = 0.95, crawl = 0.3, mud = 0.85, flood = 1.0 },
+    { id = "hard",      label = "Tarmac, stone", on = "hard",   grip = 1.00, drag = 0.0, sink = 0.00, crawl = 0.0, mud = 0.0, flood = 0.0,
+      soaked = { label = "Slippery", grip = 0.6 }, rain = 0.5 },
+    { id = "gravel",    label = "Gravel", on = "mud",          grip = 0.80, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.0, flood = 0.0,
+      soaked = { label = "Slippery", grip = 0.6 }, rain = 0.3 },
+    { id = "dirt",      label = "Packed dirt", on = "mud",     grip = 0.85, drag = 0.3, sink = 0.00, crawl = 0.0, mud = 0.05, flood = 0.4,
+      soaked = { to = "wetmud" }, rain = 0.6 },
+    { id = "loosedirt", label = "Loose dirt", on = "mud",      grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.10, flood = 0.6,
+      soaked = { to = "softmud" }, rain = 0.7 },
+    { id = "grass",     label = "Grass, leaves", on = "mud",   grip = 0.70, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.05, flood = 0.4,
+      soaked = { to = "wetmud" }, rain = 0.6 },
+    { id = "sand",      label = "Packed sand", on = "sand",     grip = 0.75, drag = 0.8, sink = 0.25, crawl = 0.0, mud = 0.0, flood = 0.0,
+      soaked = { label = "Firm sand", grip = 0.85, drag = 0.4, sink = 0.1 }, rain = 0.2 },
+    { id = "loosesand", label = "Loose sand", on = "sand",      grip = 0.50, drag = 2.5, sink = 0.90, crawl = 0.0, mud = 0.0, flood = 0.0,
+      soaked = { to = "sand" }, rain = 0.6 },
+    { id = "hardmud",   label = "Hard mud", on = "mud",        grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.35, flood = 0.7,
+      soaked = { to = "softmud" }, rain = 0.8 },
+    { id = "softmud",   label = "Soft mud",        on = "mud", grip = 0.40, drag = 2.2, sink = 0.95, crawl = 0.3, mud = 0.85, flood = 1.0,
+      soaked = { to = "liquidmud" }, rain = 0.4 },
     -- What the game calls wet mud is any that looks damp: slippery, not deep.
-    { id = "wetmud",    label = "Damp mud",        on = "mud", grip = 0.45, drag = 1.2, sink = 0.50, crawl = 0.0, mud = 0.80, flood = 1.0 },
+    { id = "wetmud",    label = "Damp mud",        on = "mud", grip = 0.45, drag = 1.2, sink = 0.50, crawl = 0.0, mud = 0.80, flood = 1.0,
+      soaked = { to = "softmud" }, rain = 0.4 },
     -- No material of the game's: what the ones above turn to under water (flood).
     { id = "liquidmud", label = "Liquid mud, swamp", on = "mud", grip = 0.30, drag = 4.5, sink = 1.00, crawl = 1.0, mud = 1.00, flood = 0.0 },
 }
@@ -81,3 +93,41 @@ SLIDERS = {
     { id = "ease",        group = "tyres", label = "Ground changes ease in over", unit = "s", min = 0.05, max = 1.5, step = 0.05, value = 0.25 },
 }
 MOST_DRAG = 12 -- all of it together, so a winch still wins
+
+SOAK_SLIDER = { id = "rain", label = "Changes this far when soaked", min = 0, max = 1, step = 0.05 }
+
+-- The server works the ground's wetness out with these, the same for everyone.
+RAIN_SLIDERS = {
+    { id = "soakMin",  label = "Heavy rain soaks dry ground in", unit = "min", min = 1, max = 60, step = 1, value = 15 },
+    { id = "dryMin",   label = "Soaked ground dries in", unit = "min", min = 5, max = 180, step = 5, value = 45 },
+    { id = "rainFrom", label = "Ignore rain lighter than", min = 0, max = 0.5, step = 0.05, value = 0.1 },
+}
+
+-- What each type of vehicle uses: "stock" is the game's own driving, "shared" the
+-- values above, "own" those times its own. The ids are the Vehicles mod's types,
+-- but for offroad (OFFROAD_MODELS) and unlabelled (the ones without a type).
+TYPES = {
+    { id = "suv",        label = "SUVs",       uses = "shared" },
+    { id = "pickup",     label = "Pickups",    uses = "shared" },
+    { id = "offroad",    label = "Off-road",   uses = "shared" },
+    { id = "quad",       label = "Quads",      uses = "shared" },
+    { id = "van",        label = "Vans",       uses = "stock" },
+    { id = "utility",    label = "Utility",    uses = "stock" },
+    { id = "sedan",      label = "Sedans",     uses = "stock" },
+    { id = "coupe",      label = "Coupes",     uses = "stock" },
+    { id = "muscle",     label = "Muscle",     uses = "stock" },
+    { id = "sports",     label = "Sports",     uses = "stock" },
+    { id = "super",      label = "Super",      uses = "stock" },
+    { id = "motorcycle", label = "Motorbikes", uses = "stock" }, -- two wheels: the mod can't bog them yet
+    { id = "unlabelled", label = "No type",    uses = "stock" },
+}
+OFFROAD_MODELS = { "bandito", "bfinjection4", "dominatorbuggy" }
+
+TYPE_SLIDERS = {
+    { id = "grip",  label = "Grip lost",                unit = "x", min = 0,   max = 2, step = 0.05 },
+    { id = "drag",  label = "Drag",                     unit = "x", min = 0,   max = 2, step = 0.05 },
+    { id = "dig",   label = "Digs in this fast",        unit = "x", min = 0,   max = 2, step = 0.05 },
+    { id = "climb", label = "Climbs out this fast",     unit = "x", min = 0.2, max = 3, step = 0.05 },
+    { id = "mud",   label = "Tyres get muddy this fast", unit = "x", min = 0,  max = 2, step = 0.05 },
+    { id = "most",  label = "Digs in no deeper than",   min = 0, max = 1, step = 0.05 },
+}

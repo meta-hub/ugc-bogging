@@ -1,15 +1,17 @@
-"""python tests/test.py: the model in a made-up car, and the client in a made-up game. Needs lupa."""
+"""python tests/test.py: the model in a made-up car, the client in a made-up game and the server with made-up players. Needs lupa."""
 import pathlib
 from lupa import lua54
 
 root = pathlib.Path(__file__).parent.parent
 read = lambda n: (root / n).read_text(encoding="utf-8")
 JOAAT = """Hash={joaat=function(s) local h=0 for i=1,#s do h=(h+s:lower():byte(i))&0xffffffff h=(h+(h<<10))&0xffffffff h=h~(h>>6) end
-h=(h+(h<<3))&0xffffffff h=h~(h>>11) return (h+(h<<15))&0xffffffff end}"""
+h=(h+(h<<3))&0xffffffff h=h~(h>>11) return (h+(h<<15))&0xffffffff end}
+Hash.modelKey=function(s) return Hash.joaat(s)|(1<<40) end
+NAMES={{"aleutian","Aleutian","Vapid","suv"},{"animus","Animus","Obey","sedan"},{"bandito","'77 Bandito","BF",nil},{"bfinjection4","'73 Injection","BF",nil},{"dominatorbuggy","'67 Dominator Buggy","Vapid",nil},{"bus","Bus",nil,nil},{"azure","Azure","Seashark","boat"}}"""
 
 L = lua54.LuaRuntime()
 L.execute(JOAAT)
-for f in ("config.lua", "surfaces.lua", "tyres.lua", "model.lua"):
+for f in ("config.lua", "settings.lua", "surfaces.lua", "tyres.lua", "model.lua"):
     L.execute(read(f))
 L.execute(r"""
 T={} for _,d in ipairs(SLIDERS) do T[d.id]=d.value end
@@ -109,19 +111,41 @@ for ground, secs in (("liquidmud", 60), ("softmud", 60), ("loosesand", 60), ("gr
 assert 0.15 < g.depthAfter(0.15, "liquidmud", 60) < 0.25 and g.depthAfter(1, "liquidmud", 1200) <= 0.5
 assert g.depthAfter(0, "liquidmud", 600) == 0, "parked cars don't sink"
 
+# Rain: soaked ground goes as far as its slider towards the wetter one.
+L.execute(r"""
+local S={} for _,d in ipairs(SURFACES) do S[d.id]=d end
+local function near(a,b) assert(math.abs(a-b)<1e-9,a.." "..b) end
+assert(Model.rained(S.dirt,S.wetmud,0)==S.dirt) local d=Model.rained(S.dirt,S.wetmud,0.6) near(d.grip,0.85-0.4*0.6) near(d.sink,0.3) near(d.flood,S.dirt.flood)
+near(Model.rained(S.hard,S.hard.soaked,0.5).grip,0.8) near(Model.rained(S.hard,S.hard.soaked,1).drag,0) assert(Model.rained(S.loosesand,S.sand,0.6).grip>S.loosesand.grip)
+for _,s in ipairs(SURFACES) do if s.soaked then assert(s.soaked.label or S[s.soaked.to],s.id) end end
+local t={soakMin=15,dryMin=45,rainFrom=0.1} near(Settings.wetter(0,1,15,t),1) near(Settings.wetter(1,0,45,t),0) near(Settings.wetter(0.5,0.1,9,t),0.3) near(Settings.wetter(0.9,1,60,t),1) near(Settings.wetter(0.1,0,60,t),0)
+-- a type's own values
+near(Model.forType({grip=0.4,drag=2,sink=0.9},{grip=0.5,drag=2,most=0.3}).grip,0.7)
+local f=Model.forType({grip=0.4,drag=2,sink=0.9},{grip=2,drag=2,most=0.3}) near(f.grip,0.05) near(f.drag,4) near(f.sink,0.3)
+local function deep(own) local s=Model.new() for _=1,240 do Model.step(s,{dt=1/60,speed=0,along=0,throttle=1,own=own,ground=G.liquidmud},T) end return s.depth end
+near(deep(),deep{drag=1,dig=1,climb=1,mud=1}) assert(deep{drag=1,dig=0.5,climb=1,mud=1}<0.6*deep() and deep{drag=1,dig=0,climb=1,mud=1}==0)
+-- what may be set
+local V=Settings.valid assert(V("hard.grip",1) and not V("hard.grip",2) and not V("hard.grip",0/0) and not V("hard.grip","1") and not V("nope",1) and not V(1,1) and not V("hard.grip",{}))
+assert(V("rule","own") and not V("rule","x") and V("rain",0) and not V("rain",2) and V("type.suv","own") and not V("type.suv","x") and V("t_suv.dig",2) and not V("t_suv.dig",3))
+assert(V("models","") and V("models","bus,animus") and not V("models","bus,bus") and not V("models","azure") and not V("models","zzz"))
+for id,x in pairs(Settings.defaults) do assert(V(id,x),id) end
+""")
+
 # The client.
 C = lua54.LuaRuntime()
 C.execute(JOAAT)
 C.execute(r"""
 TYRE="tyre_mud_001" CAR=9 clock=0 NEW=true incar=true boat=false air=false water=false v={x=0,y=0,z=0} gas=0 brake=0 pos={x=0,y=0,z=1} forces={} grips={} FOUND=40
 MAT=Hash.joaat("deform_mud_wet") sent={} logs={} cmds={} ev={}
-MISC={GetGroundZAndMaterialFor3dCoord=function(at,f,i,x) if x~=nil then error(NEW and "too many arguments" or "expected an entity") end assert(NEW) return true,at.z-0.8,MAT,513 end}
+CARMODEL="aleutian" RAIN=0 net={}
+Net={toServer=function(n,...) net[#net+1]={n,...} last=last or {} last[n]={...} end}
+MISC={GetRainLevel=function() if RAIN==nil then error("no such native") end return RAIN end,GetPrevWeatherTypeHashName=function() return SKY or 1 end,GetNextWeatherTypeHashName=function() return SKY or 1 end,GetGroundZAndMaterialFor3dCoord=function(at,f,i,x) if x~=nil then error(NEW and "too many arguments" or "expected an entity") end assert(NEW) return true,at.z-0.8,MAT,513 end}
 PLAYER={PlayerPedId=function() return 1 end}
 PED={IsPedInAnyVehicle=function() return incar end,GetVehiclePedIsUsing=function() return CAR end}
 VEHICLE={GetPedInVehicleSeat=function() return 1 end,x=1}
 WATER={GetWaterHeight=function(at) return WZ~=nil,{x=WZ or 0,y=0,z=0} end,TestVerticalProbeAgainstAllWater=function(at,f) return PZ and 1 or 0,{x=PZ or 0,y=0,z=0} end}
 PAD={GetControlNormal=function(_,c) return c==Hash.joaat("INPUT_VEH_ACCELERATE") and gas or brake end}
-ENTITY={GetEntityBoneIndexByName=function(c,h) assert(math.type(h)=="integer" and h>=-2^31 and h<2^31,"not an int32") if boat then return -1 end
+ENTITY={GetEntityModel=function() return Hash.modelKey(CARMODEL) end,GetEntityBoneIndexByName=function(c,h) assert(math.type(h)=="integer" and h>=-2^31 and h<2^31,"not an int32") if boat then return -1 end
   for i,n in ipairs{"wheel_lf","wheel_rf","wheel_lr","wheel_rr"} do if Hash.joaat(n)&0xffffffff==h&0xffffffff then return i end end return -1 end,
  GetWorldPositionOfEntityBone=function(c,i) return {x=pos.x+(i%2==1 and -0.9 or 0.9),y=pos.y+(i<3 and 1.7 or -1.6),z=pos.z-0.3} end,
  GetOffsetFromEntityGivenWorldCoords=function(c,w) return {x=w.x-pos.x,y=w.y-pos.y,z=w.z-pos.z} end,DoesEntityExist=function(c) if GONE==c then error("handle refers to an entity that no longer exists") end return true end,GetEntityCoords=function() return pos end,
@@ -131,17 +155,24 @@ Vehicles={parts=function() return {7,Hash.joaat(TYRE)} end,setTyreGrip=function(
 Log={info=function(s) logs[#logs+1]=s end,error=function(s) logs[#logs+1]="E "..s end,warn=function(s) logs[#logs+1]="W "..s end}
 UI={open=function() open=true end,close=function() open=false end,focus=function(b) foc=b end,send=function(d) for k,x in pairs(d) do sent[k]=x end end}
 Commands={register=function(c) cmds[c.name]=c end} Events={on=function(n,f) ev[n]=f end} Timer={now=function() return clock end}
-Thread={spawn=function(f) co=coroutine.create(f) end,sleep=function() coroutine.yield() end}
+threads={}
+Thread={spawn=function(f) co=coroutine.create(f) threads[#threads+1]=co end,sleep=function() coroutine.yield() end}
 function step(n) for _=1,n or 1 do clock=clock+16 force=nil assert(coroutine.resume(co)) end end
 function msg(d) ev["ui:message"](nil,d) end
 """)
-for f in ("config.lua", "surfaces.lua", "tyres.lua", "model.lua", "client.lua"):
+for f in ("config.lua", "settings.lua", "surfaces.lua", "tyres.lua", "model.lua", "client.lua"):
     C.execute(read(f))
 C.execute(r"""
+function server(d) d.server=d.server or "s1" d.v=d.v or 1 d.replaced=d.replaced or 0 d.values=d.values or {} ev["bogging:values"](nil,d) end
+function spin(i) assert(coroutine.resume(threads[i])) end
 step() assert(open and not foc)
-msg{act="ready",saved={digSeconds=2,nonsense=4,stuckAt=99,["liquidmud.grip"]=0.3}}
-assert(sent.values.digSeconds==2 and sent.values.stuckAt==0.9 and sent.values["liquidmud.grip"]==0.3 and #sent.surfaces==11 and not sent.shown)
-assert(cmds.bogging.key=="F4") cmds.bogging.run() assert(foc and sent.shown)
+spin(1) assert(last["bogging:hello"]) msg{act="ready"} assert(#sent.config.surfaces==11 and #sent.names==7 and not sent.focused and not sent.server and not sent.admin)
+-- An admin's draft counts on their own car at once.
+server{admin=true} assert(sent.server=="s1" and sent.admin) msg{act="kept",server="s2",edits={digSeconds=5}} assert(not next(sent.edits))
+msg{act="kept",server="s1",edits={digSeconds=2,nonsense=4,stuckAt=99,stuckDrag=11,["liquidmud.grip"]=0.35}}
+assert(sent.edits.digSeconds==2 and sent.edits["liquidmud.grip"]==0.35 and not sent.edits.stuckAt and not sent.edits.nonsense and not sent.edits.stuckDrag)
+msg{act="set",changes={["liquidmud.grip"]=0.3}}
+assert(cmds.bogging.key=="F4") cmds.bogging.run() assert(foc and sent.focused and not sent.debug)
 step(12) assert(sent.state.surface=="wetmud" and sent.state.pool.deep==0 and not sent.state.water and not sent.state.pool.by)
 WZ=1 step(20) assert(math.abs(sent.state.pool.deep-0.5)<1e-9 and sent.state.surface=="liquidmud" and sent.state.water and sent.state.names[1]:find("0.50 m of water"),sent.state.pool.deep)
 WZ=9 step(20) assert(sent.state.pool.deep==0) WZ=nil PZ=0.7 step(20) assert(sent.state.pool.by=="probe" and math.abs(sent.state.pool.deep-0.2)<1e-9) PZ=nil WZ=1
@@ -155,9 +186,9 @@ air=true step(12) assert(not force and sent.state.air) air=false
 msg{act="free"} gas=0 v={x=0,y=0,z=0} step(12) assert(not sent.state.stuck and sent.state.depth<0.01)
 brake=1 step(12) assert(sent.state.throttle==1 and sent.state.spin<0.2) step(300) assert(sent.state.spin>0.9) v={x=0,y=5,z=0} step(60) assert(sent.state.throttle==0 and sent.state.spin==0) brake=0
 WZ=nil MAT=Hash.joaat("road_concrete") step(12) assert(sent.state.surface=="hard")
-msg{act="set",id="hard.grip",value=0.5} msg{act="set",id="hard.grip",value=7} msg{act="set",id="nope",value=1}
-msg{act="leave"} assert(not foc and logs[#logs]:find("hard.grip=0.5",1,true),logs[#logs])
-msg{act="reset"} assert(sent.values["hard.grip"]==1 and sent.values.digSeconds==9)
+msg{act="set",changes={["hard.grip"]=0.5,nope=1,["dirt.grip"]=7}}
+msg{act="leave"} assert(not foc and logs[#logs]:find("hard.grip=0.5",1,true) and not logs[#logs]:find("dirt"),logs[#logs])
+cmds.bogging.run() msg{act="drop"} assert(not next(sent.edits)) step(60) assert(sent.state.ground.grip==1)
 cmds.bogmark.run(nil,{words="a road"}) assert(logs[#logs]:find("mark: road_concrete %(hard%)"))
 MAT=Hash.joaat("deform_mud_wet") step(200) assert(grip<0.6) local n=asked step(40) assert(asked==n,"asked only for a change")
 boat=true CAR=10 step(40) assert(grip==1 and not sent.state.car and sent.state.other) boat=false CAR=9 step(60) assert(grip<0.6 and sent.state.car)
@@ -165,11 +196,86 @@ GRIP="searching" v={x=0,y=1,z=0} MAT=Hash.joaat("terrain_mud_soft") step(60) n=a
 local real=PAD.GetControlNormal PAD.GetControlNormal=function() error("number too small") end step(3) assert(logs[#logs]:find("^E bogging") and sent.state.error:find("too small") and grip==1)
 PAD.GetControlNormal=real step(12) assert(sent.state.car)
 GONE=9 CAR=11 step(12) assert(sent.state.car and not logs[#logs]:find("^E"),logs[#logs]) CAR=9 GONE=11 step(12) assert(sent.state.car and not logs[#logs]:find("^E"),logs[#logs])
-step(60) assert(grip<0.6) msg{act="on",on=false} step(3) assert(grip==1 and not force) msg{act="on",on=true} step(60) assert(grip<0.6)
-msg{act="hide"} assert(sent.shown==false) incar=false step(3) assert(not force and grip==1)
+-- Types: stock leaves the car alone, own values multiply, a moved model is Off-road's.
+CARMODEL="aleutian" step(60) assert(grip<0.6 and sent.state.kind=="suv" and sent.state.vehicle=="Aleutian")
+msg{act="set",changes={["type.suv"]="stock"}} step(15) assert(grip==1 and not force and sent.state.stock and sent.state.kind=="suv")
+msg{act="set",changes={["type.suv"]="own",["t_suv.grip"]=0.5}} step(120) assert(sent.state.uses=="own" and math.abs(sent.state.ground.grip-0.7)<1e-9,sent.state.ground.grip)
+msg{act="drop"} CAR=20 CARMODEL="bus" step(40) assert(sent.state.stock and sent.state.kind=="unlabelled") msg{act="set",changes={models="bus"}} step(60) assert(sent.state.kind=="offroad" and sent.state.car and grip<0.7)
+CAR=21 CARMODEL="nosuchcar" step(40) assert(sent.state.stock and sent.state.vehicle=="Unknown model") CAR=22 CARMODEL="azure" step(40) assert(sent.state.other and not sent.state.stock) msg{act="drop"} CAR=9 CARMODEL="aleutian"
+-- Rain softens the ground by its share, unless switched off.
+step(60) local dry=sent.state.ground.grip ev["bogging:wet"](nil,{wet=1,byRain=1,rain=1,held=false,games=1}) step(30)
+assert(math.abs(sent.state.pool.soaked-0.4)<1e-9 and sent.state.ground.grip<dry and sent.ground.wet==1) msg{act="set",changes={rain=0}} step(30) assert(sent.state.ground.grip==dry) msg{act="drop"} ev["bogging:wet"](nil,{wet=0,byRain=0,rain=0,held=false,games=1})
+-- The rain reading, and the sky when there is none.
+spin(2) assert(last["bogging:rain"][1]==0) RAIN=0.7 spin(2) assert(last["bogging:rain"][1]==0.7) RAIN=nil spin(2) assert(last["bogging:rain"][1]==0) SKY=Hash.joaat("THUNDER")-2^32|0 spin(2) assert(last["bogging:rain"][1]==1) RAIN=0/0 spin(2) assert(last["bogging:rain"][1]==1) RAIN=0 SKY=nil
+-- Pushing, holding, freeing: an admin's only. A push takes the draft's place.
+msg{act="set",changes={digSeconds=20}} msg{act="push",replace=true} assert(last["bogging:push"][1].digSeconds==20 and last["bogging:push"][2]==true)
+server{admin=true,v=2,replaced=2,values={digSeconds=20}} assert(not next(sent.edits) and sent.live.digSeconds==20)
+ev["bogging:loaded"](nil,1,{stuckAt=0.8,rule="own"}) assert(sent.edits.digSeconds==9 and sent.edits.stuckAt==0.8 and not sent.edits.rule) msg{act="hold",level=1} assert(last["bogging:hold"][1]==1)
+-- A player: nothing to change under the server's rule, all but the rain's clock under their own.
+server{admin=false,v=3,values={digSeconds=20}} assert(sent.edits.digSeconds==9) step(12) last={} msg{act="push"} msg{act="load",v=1} msg{act="hold",level=1} assert(not next(last)) msg{act="drop"}
+msg{act="set",changes={digSeconds=3}} assert(not next(sent.edits)) sendv=nil
+v={x=0,y=0,z=0} WZ=1 gas=1 step(1200) assert(sent.state.depth>0.3) local deep=sent.state.depth gas=0 msg{act="free"} step(12) assert(sent.state.depth>=deep-0.01,"a player can't free it") WZ=nil
+server{admin=false,v=4,values={rule="own"}} msg{act="set",changes={digSeconds=3,soakMin=1,rule="server"}} server{admin=false,v=5,values={rule="own",stuckAt=0.8}} assert(sent.edits.digSeconds==3 and not sent.edits.soakMin and not sent.edits.rule and sent.told:find("unchanged"))
+assert(last["bogging:has"][1]==5 and last["bogging:has"][2]==1) server{admin=false,v=6,replaced=6,values={rule="own"}} assert(not next(sent.edits) and sent.told:find("replaced") and last["bogging:has"][2]==0)
+-- Replaced while away: kept values from before that push don't come back, later ones do.
+msg{act="kept",server="s1",seen=5,edits={digSeconds=3}} assert(not next(sent.edits)) msg{act="kept",server="s1",seen=6,edits={digSeconds=3}} assert(sent.edits.digSeconds==3)
+msg{act="nope"} msg("x") msg{act="set"} msg{act="debug",on=true} msg{act="leave"} assert(sent.debug and not foc) step(12) assert(sent.state.car)
+msg{act="debug",on=false} incar=false step(3) assert(not force and grip==1)
 NOGRIP=true incar=true step(60) n=#logs step(60) assert(#logs==n and logs[n]:find("no export"),logs[n])
 """)
-C.execute("NEW=false open=false")
+C.execute("NEW=false open=false threads={}")
 C.execute(read("client.lua"))
 C.execute('assert(coroutine.resume(co)) assert(coroutine.status(co)=="dead" and not open and logs[#logs]:find("^W"))')
+
+# The server, started again over the same storage.
+S = lua54.LuaRuntime()
+S.execute(JOAAT)
+S.execute(r"""
+store={} ADMIN={[1]=true} clock=0 out={} logs={}
+local function ser(v) if type(v)=="table" then local o={} for k,x in pairs(v) do o[#o+1]="["..ser(k).."]="..ser(x) end return "{"..table.concat(o,",").."}" end return type(v)=="string" and ("%q"):format(v) or tostring(v) end
+Storage={get=function(k) return store[k] end,set=function(k,v) assert(#k<=100 and k:match("^[%w_]+$") and type(v)=="string" and #v<=4096,"storage "..k) if FULL then error("disk full") end store[k]=v end}
+Json={encode=ser,decode=function(s) return assert(load("return "..s))() end}
+Permissions={has=function(p,o) assert(o=="command.bogging.admin") return ADMIN[p]==true end}
+Players={name=function(p) return p==1 and ("x"):rep(63).."\u{e9}" or "P"..p end}
+local function to(p,n,...) out[#out+1]={p=p,n=n,a={...}} end
+Net={expose=function(n) exposed[n]=true end,toClient=to,broadcast=function(n,...) to("all",n,...) end}
+Events={on=function(n,f) ev[n]=f end} Timer={now=function() return clock end}
+Log={info=function(s) logs[#logs+1]=s end,warn=function(s) logs[#logs+1]="W "..s end,error=function(s) logs[#logs+1]="E "..s end}
+Thread={spawn=function(f) co=coroutine.create(f) coroutine.resume(co) end,sleep=function() coroutine.yield() end}
+function fire(n,p,...) assert(n:find("^player") or exposed[n],n) out={} ev[n]({source=p},...) return out end
+function got(n,p) for i=#out,1,-1 do if out[i].n==n and (not p or out[i].p==p) then return table.unpack(out[i].a) end end end
+function wait(ms) out={} for _=1,ms//2000 do clock=clock+2000 assert(coroutine.resume(co)) end end
+""")
+def boot():
+    S.execute("ev={} exposed={} clock=0")
+    for f in ("config.lua", "settings.lua", "server.lua"):
+        S.execute(read(f))
+boot()
+S.execute(r"""
+fire("bogging:hello",1) local d=got("bogging:values") assert(d.admin and d.v==0 and not next(d.values) and #d.server==16) id=d.server fire("bogging:hello",2) assert(not got("bogging:values").admin)
+-- only admins, only what is allowed, all or nothing
+fire("bogging:push",2,{digSeconds=20},false) assert(select(2,got("bogging:told",2)) and not got("bogging:values")) fire("bogging:hold",2,1) assert(not got("bogging:wet")) fire("bogging:load",2,1) assert(#out==0)
+fire("bogging:push",1,{digSeconds=20,["hard.grip"]=9},false) assert(select(2,got("bogging:told",1)) and not got("bogging:values")) fire("bogging:push",1,{digSeconds=9},false) assert(got("bogging:told",1):find("Nothing") and not next(store.state and Json.decode(store.state) or {}))
+fire("bogging:push",1,{digSeconds=20,["type.sedan"]="shared"},false) d=got("bogging:values",2) assert(d.v==1 and d.replaced==0 and d.values.digSeconds==20 and d.by==1 and not d.admin and got("bogging:values",1).admin and got("bogging:told",1)=="Push 1 sent to 2 players.")
+fire("bogging:push",1,{},true) assert(got("bogging:values",2).replaced==2)
+FULL=true fire("bogging:push",1,{digSeconds=30},false) assert(select(2,got("bogging:told",1)) and not got("bogging:values")) FULL=nil fire("bogging:hello",2) assert(got("bogging:values").v==2 and got("bogging:values").values.digSeconds==20)
+fire("bogging:has",2,2,3) fire("bogging:look",2) d=got("bogging:look") assert(not d.list and not d.past and d.players==2) fire("bogging:look",1) d=got("bogging:look") assert(#d.list==2 and d.list[2].own==3 and #d.past==2 and utf8.len(d.past[1].by)==63 and d.past[2].first=="digSeconds")
+-- rain: the middle reading, soaking and drying; a hold stands still while the rain's goes on
+for p=1,3 do fire("bogging:rain",p,p==3 and 0 or 1) end wait(2000) assert(got("bogging:wet").rain==1 and got("bogging:wet").games==3)
+for _=1,30 do for p=1,3 do fire("bogging:rain",p,1) end wait(10000) end d=got("bogging:wet") assert(math.abs(d.wet-1/3)<0.02,d.wet) fire("bogging:look",2) assert(#got("bogging:look").hour==5)
+fire("bogging:hold",1,0) d=got("bogging:wet") assert(d.wet==0 and d.held and d.byRain>0.3) fire("bogging:hold",1,0/0) fire("bogging:hold",1,7) fire("bogging:rain",1,0/0) wait(600000) d=got("bogging:wet") assert(d.held and d.rain==0 and d.games==0 and d.byRain<0.2)
+""")
+boot()
+S.execute(r"""
+fire("bogging:hello",2) local d=got("bogging:values") assert(d.server==id and d.v==2 and d.replaced==2 and d.values.digSeconds==20 and d.values["type.sedan"]=="shared" and got("bogging:wet").held)
+fire("bogging:hold",1,-1) d=got("bogging:wet") assert(not d.held and d.wet>0.05 and d.wet==d.byRain,d.wet)
+-- everything changed fits, and only the last 8 pushes stay
+local all={} for id,l in pairs(Settings.limits) do all[id]=l.min+(l.max-l.min)*0.3712345678 end all.models="" for i=1,12 do all.digSeconds=2+i fire("bogging:push",1,all,false) assert(got("bogging:values"),tostring(got("bogging:told"))) end
+fire("bogging:look",1) assert(#got("bogging:look").past==8) fire("bogging:load",1,7) assert(select(2,got("bogging:loaded")).digSeconds==7) fire("bogging:load",1,6) assert(not got("bogging:loaded") and got("bogging:told")) assert(store.push_1_2)
+""")
+boot()
+S.execute(r"""fire("bogging:hello",1) local d=got("bogging:values") assert(d.v==14 and d.values.digSeconds==14 and d.values.models=="") fire("player:dropped",0,1) fire("bogging:look",2) assert(got("bogging:look").players==0)
+store.state="{" """)
+boot()
+S.execute(r"""assert(logs[#logs]:find("^E bogging: the saved")) fire("bogging:hello",1) assert(not next(got("bogging:values").values))""")
 print("all passed")

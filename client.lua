@@ -9,51 +9,67 @@ local GAS, BRAKE = Hash.joaat("INPUT_VEH_ACCELERATE"), Hash.joaat("INPUT_VEH_BRA
 
 local WHEELS = { "wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr" }
 
--- Tuning ----------------------------------------------------------------------
+-- Values ----------------------------------------------------------------------
 
-local tune, sets, limits = {}, {}, {} -- sets: a surface's values, or a tyre family's, by id
-local ON = {}
-local function defaults()
-    for _, d in ipairs(SLIDERS) do
-        tune[d.id], limits[d.id] = d.value, d
+-- `live` is what the server gave everyone, `edits` what this player changed of
+-- it: an admin's draft until pushed, a player's own values where the server lets
+-- them. Without a server's answer config.lua counts.
+local live, edits = Settings.copy(Settings.defaults), {}
+local server = { v = 0, replaced = 0 }
+local admin, seen = false, nil -- seen: the push this player's own values were last held against
+local ground0 = { wet = 0, byRain = 0, rain = 0, held = false, games = 0 }
+
+local tune, sets, types, moved = {}, {}, {}, {} -- sets: a surface's, a tyre family's or a type's (t_) values, by id
+local ON, SOAKED = {}, {}
+for _, list in ipairs({ SURFACES, TYRES }) do
+    for _, d in ipairs(list) do
+        ON[d.id], SOAKED[d.id] = d.on, d.soaked
     end
-    for _, of in ipairs({ { SURFACES, SURFACE_SLIDERS }, { TYRES, TYRE_SLIDERS } }) do
-        for _, d in ipairs(of[1]) do
-            local s = {}
-            for _, l in ipairs(of[2]) do
-                s[l.id], limits[d.id .. "." .. l.id] = d[l.id], l
+end
+
+local function mayChange(id)
+    return admin or live.rule == "own" and not Settings.adminOnly[id]
+end
+
+local function apply()
+    moved = {}
+    for id, value in pairs(live) do
+        if edits[id] ~= nil and mayChange(id) then
+            value = edits[id]
+        end
+        local of, field = id:match("^([%w_]+)%.(%w+)$")
+        if of == "type" then
+            types[field] = value
+        elseif of then
+            sets[of] = sets[of] or {}
+            sets[of][field] = value
+        elseif id == "models" then
+            for name in value:gmatch("[^,]+") do
+                moved[Hash.modelKey(name)] = true
             end
-            sets[d.id], ON[d.id] = s, d.on
-        end
-    end
-end
-defaults()
-
-local function set(id, value)
-    local l = type(id) == "string" and limits[id]
-    if not l or type(value) ~= "number" or not (value >= l.min and value <= l.max) then
-        return false
-    end
-    local of, field = id:match("^(%w+)%.(%w+)$")
-    if of then
-        sets[of][field] = value
-    else
-        tune[id] = value
-    end
-    return true
-end
-
-local function values()
-    local out = {}
-    for id in pairs(limits) do
-        local of, field = id:match("^(%w+)%.(%w+)$")
-        if of then
-            out[id] = sets[of][field]
         else
-            out[id] = tune[id]
+            tune[id] = value
         end
     end
-    return out
+end
+apply()
+
+-- Drops what the server has now as well.
+local function settle()
+    for id, value in pairs(edits) do
+        if value == live[id] then
+            edits[id] = nil
+        end
+    end
+    apply()
+end
+
+local function own()
+    local n = 0
+    for id in pairs(edits) do
+        n = n + (mayChange(id) and 1 or 0)
+    end
+    return n
 end
 
 -- The game --------------------------------------------------------------------
@@ -94,6 +110,13 @@ local function wheelsOf(car)
     return any and out or nil
 end
 
+-- What each model is: { label, type }.
+local ABOUT = {}
+for _, row in ipairs(NAMES) do
+    ABOUT[Hash.modelKey(row[1])] = { label = row[2] or row[1], type = row[4] or "unlabelled" }
+end
+local UNKNOWN = { label = "Unknown model", type = "unlabelled" }
+
 -- The water's height over a place, or nil. The client's types say the game
 -- writes a vector; it writes one number, which arrives as its x.
 local PROBE_ALL = 95 -- as the game's scripts pass for every kind of water
@@ -117,9 +140,9 @@ local function waterOver(at)
 end
 
 local logged = {}
-local function under(car, wheels, tyres)
+local function under(car, wheels, tyres, own)
     local sum, n, names, main = { grip = 0, drag = 0, sink = 0, crawl = 0, mud = 0 }, 0, {}, {}
-    local water = { deep = 0, liquid = 0 }
+    local water = { deep = 0, liquid = 0, soaked = 0 }
     for i, p in ipairs(wheels) do
         local at = p and ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = p.x, y = p.y, z = 0.3 })
         local found, z, material, flags = false, nil, nil, nil
@@ -132,7 +155,14 @@ local function under(car, wheels, tyres)
             local height, by = waterOver(at)
             -- Far above the wheels it is another water, over a tunnel or a bridge's.
             local deep = height and height > z and height < at.z + 3 and height - z or 0
-            local values, liquid = Model.ground(sets[surface], ON[surface], tyres, deep, sets.liquidmud, tune)
+            local soaked = SOAKED[surface]
+            local part = soaked and tune.rain == 1 and sets[surface].rain * ground0.wet or 0
+            local base = Model.rained(sets[surface], soaked and (sets[soaked.to] or soaked), part)
+            local values, liquid = Model.ground(base, ON[surface], tyres, deep, sets.liquidmud, tune)
+            if own then
+                Model.forType(values, own)
+            end
+            water.soaked = water.soaked + part
             names[i] = deep > 0 and ("%s, %.2f m of water"):format(name, deep) or name
             local as = liquid > 0.5 and "liquidmud" or surface
             main[as] = (main[as] or 0) + 1
@@ -159,7 +189,7 @@ local function under(car, wheels, tyres)
     for k, v in pairs(sum) do
         sum[k] = v / n
     end
-    water.deep, water.liquid = water.deep / n, water.liquid / n
+    water.deep, water.liquid, water.soaked = water.deep / n, water.liquid / n, water.soaked / n
     local most, best = 0, nil
     for _, d in ipairs(SURFACES) do
         if (main[d.id] or 0) > most then
@@ -187,6 +217,8 @@ local function stateOf(car, at)
         end
         s = Model.new()
         s.wheels = wheelsOf(car)
+        s.model = ENTITY.GetEntityModel(car)
+        s.about = ABOUT[s.model] or UNKNOWN
         cars[car] = s
         Log.info(s.wheels and "car with wheels" or "vehicle without a car's wheels: left alone")
     elseif s.at and (at.x - s.at.x) ^ 2 + (at.y - s.at.y) ^ 2 > FORGET ^ 2 then
@@ -237,91 +269,254 @@ end
 
 -- The panel -------------------------------------------------------------------
 
-local on, shown, focused = true, false, false
+-- The window is up while it has the keyboard; the debug panel stays on screen
+-- while driving if the player wants it to.
+local focused, debug = false, false
 
-local function focus(yes)
-    focused = yes
-    UI.focus(yes)
-    UI.send({ focused = yes, shown = shown })
+local function show()
+    UI.focus(focused)
+    UI.send({ focused = focused, debug = debug })
 end
 
-local function open()
-    if shown and focused then
-        focus(false)
-    else
-        shown = true
-        focus(true)
+local function sendValues()
+    UI.send({ server = server.id, v = server.v, admin = admin, live = live, edits = edits })
+end
+
+local reported
+local function report()
+    local v, n = server.v, admin and 0 or own()
+    if server.id and reported ~= v .. " " .. n then
+        reported = v .. " " .. n
+        Net.toServer("bogging:has", v, n)
     end
 end
 
-Commands.register({ name = "bogging", key = "F4", help = "Open or leave the bogging readout and its sliders", run = open })
+local logged0 = ""
+local function logEdits()
+    local out = {}
+    for id, value in pairs(edits) do
+        out[#out + 1] = ("%s=%s"):format(id, type(value) == "number" and ("%g"):format(value) or value)
+    end
+    table.sort(out)
+    local text = table.concat(out, " ")
+    if text ~= logged0 then
+        logged0 = text
+        Log.info("tuned: " .. (text == "" and "back to the server's values" or text))
+    end
+end
+
+local function leave()
+    focused = false
+    logEdits()
+    show()
+end
+
+Commands.register({ name = "bogging", key = "F4", help = "Open or leave the bogging panel", run = function()
+    if focused then
+        leave()
+    else
+        focused = true
+        show()
+    end
+end })
 
 local readable = false
+local function mark(words)
+    if not readable then
+        return
+    end
+    local at = ENTITY.GetEntityCoords(PLAYER.PlayerPedId(), true)
+    local found, _, material, flags = MISC.GetGroundZAndMaterialFor3dCoord(at, PROBE_FLAGS, 0)
+    if found then
+        local surface, name = materialOf(material, flags)
+        Log.info(("mark: %s (%s) flags=%d at %.1f, %.1f, %.1f: %s"):format(name, surface, flags, at.x, at.y, at.z, words))
+        return name
+    end
+end
 Commands.register({
     name = "bogmark",
     help = "Note the ground under you in the log, with what it looks like",
     params = { { name = "words", type = "rest" } },
-    run = function(_, args)
-        local at = ENTITY.GetEntityCoords(PLAYER.PlayerPedId(), true)
-        if readable then
-            local found, _, material, flags = MISC.GetGroundZAndMaterialFor3dCoord(at, PROBE_FLAGS, 0)
-            if found then
-                local surface, name = materialOf(material, flags)
-                Log.info(("mark: %s (%s) flags=%d at %.1f, %.1f, %.1f: %s"):format(name, surface, flags, at.x, at.y,
-                    at.z, args.words))
-            end
-        end
-    end,
+    run = function(_, args) mark(args.words) end,
 })
 
 local current -- the state of the car being driven
-local changed = {}
-local function logChanged()
-    local out = {}
-    for id, v in pairs(changed) do
-        out[#out + 1] = ("%s=%g"):format(id, v)
-    end
-    if #out > 0 then
-        table.sort(out)
-        Log.info("tuned: " .. table.concat(out, " "))
-        changed = {}
-    end
-end
 
-Events.on("ui:message", function(_, d)
-    if type(d) ~= "table" then
+local asks = {}
+function asks.ready()
+    UI.send({ config = { surfaces = SURFACES, surfaceSliders = SURFACE_SLIDERS, tyres = TYRES, tyreSliders = TYRE_SLIDERS,
+        sliders = SLIDERS, rainSliders = RAIN_SLIDERS, soakSlider = SOAK_SLIDER, types = TYPES, typeSliders = TYPE_SLIDERS,
+        adminOnly = Settings.adminOnly, never = Settings.never } })
+    UI.send({ names = NAMES })
+    sendValues()
+    UI.send({ ground = ground0 })
+    show()
+end
+-- What this player changed before on this server, kept by the page.
+function asks.kept(d)
+    if type(d.edits) ~= "table" or d.server ~= server.id then
         return
     end
-    if d.act == "ready" then
-        -- What this player tuned before, kept by the page.
-        if type(d.saved) == "table" then
-            for id, v in pairs(d.saved) do
-                if set(id, v) then
-                    changed[id] = v
-                end
-            end
-            logChanged()
+    edits = {}
+    for id, value in pairs(d.edits) do
+        if Settings.valid(id, value) then
+            edits[id] = value
         end
-        UI.send({ surfaces = SURFACES, surfaceSliders = SURFACE_SLIDERS, tyres = TYRES, tyreSliders = TYRE_SLIDERS, sliders = SLIDERS, values = values(),
-            shown = shown, focused = focused, on = on })
-    elseif d.act == "set" and set(d.id, d.value) then
-        changed[d.id] = d.value
-    elseif d.act == "reset" then
-        defaults()
-        changed = {}
-        Log.info("tuned: back to config.lua")
-        UI.send({ values = values() })
-    elseif d.act == "free" and current then
+    end
+    seen = math.tointeger(d.seen)
+    if not admin and seen and server.replaced > seen then
+        edits = {}
+    end
+    seen = server.v
+    settle()
+    logEdits()
+    sendValues()
+    report()
+end
+function asks.set(d)
+    if type(d.changes) == "table" then
+        for id, value in pairs(d.changes) do
+            if Settings.valid(id, value) and mayChange(id) then
+                edits[id] = value
+            end
+        end
+        settle()
+        report()
+    end
+end
+function asks.drop()
+    edits = {}
+    settle()
+    sendValues()
+    report()
+end
+function asks.push(d)
+    if admin then
+        logEdits()
+        Net.toServer("bogging:push", edits, d.replace == true)
+    end
+end
+function asks.load(d)
+    if admin and math.tointeger(d.v) then
+        Net.toServer("bogging:load", math.tointeger(d.v))
+    end
+end
+function asks.hold(d)
+    if admin and type(d.level) == "number" then
+        Net.toServer("bogging:hold", d.level)
+    end
+end
+function asks.free()
+    if admin and current then
         current.depth, current.settled, current.stuck = 0, 0, false
-    elseif d.act == "on" and type(d.on) == "boolean" then
-        on = d.on
-    elseif d.act == "leave" then
-        logChanged()
-        focus(false)
-    elseif d.act == "hide" then
-        logChanged()
-        shown = false
-        focus(false)
+        UI.send({ told = "Car freed." })
+    end
+end
+function asks.mark()
+    local name = mark("marked in the panel")
+    UI.send({ told = name and "Noted in the log: " .. name .. "." or "No ground found under you.", bad = not name })
+end
+function asks.debug(d)
+    debug = d.on == true
+    show()
+end
+function asks.look()
+    Net.toServer("bogging:look")
+end
+asks.leave = leave
+
+Events.on("ui:message", function(_, d)
+    if type(d) == "table" and type(d.act) == "string" and asks[d.act] then
+        asks[d.act](d)
+    end
+end)
+
+-- The server ------------------------------------------------------------------
+
+Events.on("bogging:values", function(_, d)
+    local first, replaced = server.id == nil, false
+    server = { id = d.server, v = d.v, replaced = d.replaced }
+    admin = d.admin == true
+    live = Settings.copy(Settings.defaults)
+    for id, value in pairs(d.values) do
+        if Settings.valid(id, value) then
+            live[id] = value
+        end
+    end
+    if seen then
+        if not admin and d.replaced > seen and next(edits) then
+            edits, replaced = {}, true
+        end
+        seen = d.v
+    end
+    settle()
+    sendValues()
+    report()
+    if not first and not admin then
+        UI.send({ told = replaced and "An admin replaced your values with the server's."
+            or "An admin updated the server's values." .. (own() > 0 and " Your own are unchanged." or "") })
+    end
+end)
+
+Events.on("bogging:loaded", function(_, v, values)
+    if not admin then
+        return
+    end
+    edits = {}
+    for id, default in pairs(Settings.defaults) do
+        local value = default
+        if values[id] ~= nil then
+            value = values[id]
+        end
+        if id ~= "rule" and Settings.valid(id, value) then
+            edits[id] = value
+        end
+    end
+    settle()
+    sendValues()
+    UI.send({ told = ("Push %d is loaded. Push it for everyone to get it."):format(v) })
+end)
+
+Events.on("bogging:wet", function(_, d)
+    ground0 = d
+    UI.send({ ground = d })
+end)
+Events.on("bogging:look", function(_, d) UI.send({ look = d }) end)
+Events.on("bogging:told", function(_, text, bad) UI.send({ told = text, bad = bad }) end)
+
+-- Server events can come before the script does, so it asks.
+Thread.spawn(function()
+    while not server.id do
+        Net.toServer("bogging:hello")
+        Thread.sleep(3000)
+    end
+end)
+
+-- How hard it rains in this game, 0 to 1. The level the game's own scripts read;
+-- if it says none under a rainy sky, the sky counts.
+local SKIES = { [Hash.joaat("RAIN") & 0xFFFFFFFF] = 0.6, [Hash.joaat("THUNDER") & 0xFFFFFFFF] = 1 }
+local function rainNow()
+    local ok, level = pcall(MISC.GetRainLevel)
+    level = ok and type(level) == "number" and level == level and level or 0
+    if level <= 0 then
+        local a, was = pcall(MISC.GetPrevWeatherTypeHashName)
+        local b, comes = pcall(MISC.GetNextWeatherTypeHashName)
+        if a and b and type(was) == "number" and was == comes then
+            return SKIES[was & 0xFFFFFFFF] or 0, "sky"
+        end
+    end
+    return math.max(0, math.min(1, level)), "level"
+end
+Thread.spawn(function()
+    local raining
+    while true do
+        local level, by = rainNow()
+        if (level > 0) ~= raining then
+            raining = level > 0
+            Log.info(("rain: %.2f (by %s)"):format(level, by))
+        end
+        Net.toServer("bogging:rain", level)
+        Thread.sleep(3000)
     end
 end)
 
@@ -337,7 +532,8 @@ local wasStuck = false
 
 -- One frame; how long to sleep after it, ms.
 local function frame(now, dt)
-    local car = on and driven() or nil
+    local car = driven() or nil
+    local shown = focused or debug
     if not car then
         current = nil
         giveGrip(1) -- it counts for every car on this PC
@@ -353,19 +549,22 @@ local function frame(now, dt)
         end
         local s = current
         s.at = at
-        if not s.wheels then
+        local kind = moved[s.model] and "offroad" or s.about.type
+        local uses = types[kind]
+        if not s.wheels or not uses or uses == "stock" then
             giveGrip(1)
             if shown and now - sent >= SHOW_EVERY then
                 sent = now
-                UI.send({ state = { car = false, other = true } })
+                UI.send({ state = { car = false, other = true, stock = s.wheels ~= nil and uses == "stock", vehicle = s.about.label, kind = kind } })
             end
             return 200
         end
         lookAtTyres(s, car, now)
         local tyres = sets[s.tyres]
+        local own = uses == "own" and sets["t_" .. kind] or nil
         if now - sampled >= SAMPLE_EVERY then
             sampled = now
-            ground, names, main, pool = under(car, s.wheels, tyres)
+            ground, names, main, pool = under(car, s.wheels, tyres, own)
         end
         local v = ENTITY.GetEntitySpeedVector(car, false)
         local nose = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = 0, y = 1, z = 0 })
@@ -383,7 +582,7 @@ local function frame(now, dt)
         local water = pool ~= nil and pool.deep > 0.05 or ENTITY.IsEntityInWater(car)
         Model.step(s, {
             dt = dt, speed = speed, along = along, throttle = throttle, ground = ground,
-            air = air, water = water, dir = dir, dig = tyres.dig,
+            air = air, water = water, dir = dir, dig = tyres.dig, own = own,
         }, tune)
         giveGrip(s.grip)
         local a = air and 0 or Model.slowing(s, speed, dt, tune)
@@ -402,7 +601,7 @@ local function frame(now, dt)
                 car = true, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
                 depth = s.depth, mud = s.mud, stuck = s.stuck, grip = s.grip, drag = s.drag, tyres = gripState,
                 gas = gas, brake = brake, along = along, air = air, water = water, pool = pool, ground = ground, why = s.why,
-                fitted = s.tyres, tyreName = s.tyreName, rock = s.rock, slowing = a, gripSent = gripGiven, frame = dt * 1000,
+                fitted = s.tyres, tyreName = s.tyreName, rock = s.rock, slowing = a, gripSent = gripGiven, vehicle = s.about.label, kind = kind, uses = uses, frame = dt * 1000,
             } })
         end
         return 0

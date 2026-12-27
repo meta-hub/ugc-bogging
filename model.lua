@@ -26,10 +26,31 @@ function Model.ground(surface, on, tyres, deep, liquid, t)
     }, wet
 end
 
+-- A surface's values once rain has soaked it `part` of the way to `soaked`.
+local KEYS = { "grip", "drag", "sink", "crawl", "mud" }
+function Model.rained(surface, soaked, part)
+    if part <= 0 then
+        return surface
+    end
+    local out = { flood = surface.flood }
+    for _, k in ipairs(KEYS) do
+        out[k] = surface[k] + ((soaked[k] or surface[k]) - surface[k]) * part
+    end
+    return out
+end
+
+-- The ground as a type of vehicle with its own values (config.lua) finds it.
+function Model.forType(ground, own)
+    ground.grip = clamp(1 - (1 - ground.grip) * own.grip, 0.05, 1)
+    ground.drag = ground.drag * own.drag
+    ground.sink = math.min(ground.sink, own.most)
+    return ground
+end
+
 -- s: the car's state, changed here. t: the sliders' values.
 -- i.dt seconds; i.speed m/s over the ground; i.along m/s towards where the
 -- throttle drives it; i.throttle 0 to 1; i.dir 1 forwards, -1 back;
--- i.dig: the tyres' digging; i.air; i.water; i.ground: grip, drag,
+-- i.dig: the tyres' digging; i.own: the type of vehicle's values, if any; i.air; i.water; i.ground: grip, drag,
 -- sink, crawl and mud under its wheels, averaged (nil: none found).
 -- s.why keeps what went into the result, for the panel.
 function Model.step(s, i, t)
@@ -38,6 +59,7 @@ function Model.step(s, i, t)
         return s
     end
     local g, dt, why = i.ground, i.dt, {}
+    local own = i.own or { drag = 1, dig = 1, climb = 1, mud = 1 }
     s.why = why
 
     local metres = i.speed * dt
@@ -77,7 +99,7 @@ function Model.step(s, i, t)
     -- Digging in: by wheelspin, as deep as the ground lets it.
     local was = s.depth
     if s.depth < g.sink then
-        s.depth = math.min(g.sink, s.depth + s.spin * (i.dig or 1) * g.sink * dt / t.digSeconds)
+        s.depth = math.min(g.sink, s.depth + s.spin * (i.dig or 1) * own.dig * g.sink * dt / t.digSeconds)
     end
     why.dig, was = (s.depth - was) / dt, s.depth
     -- By crawling: only where the ground is that boggy, very slowly. Rolling
@@ -97,7 +119,7 @@ function Model.step(s, i, t)
     if s.depth > g.sink then
         s.depth = math.max(g.sink, s.depth - metres / 2)
     end
-    s.depth = clamp(s.depth - metres * (1 - 0.8 * s.spin) / t.climbMetres, s.settled, 1)
+    s.depth = clamp(s.depth - metres * (1 - 0.8 * s.spin) * own.climb / t.climbMetres, s.settled, 1)
     why.climb = (s.depth - was) / dt
 
     if s.depth >= t.stuckAt then
@@ -110,7 +132,7 @@ function Model.step(s, i, t)
     was = s.mud
     local tread = metres + s.spin * slip * dt
     if g.mud > s.mud then
-        s.mud = math.min(g.mud, s.mud + tread / t.pickMetres)
+        s.mud = math.min(g.mud, s.mud + tread * own.mud / t.pickMetres)
     else
         s.mud = math.max(g.mud, s.mud - tread * (i.water and t.waterClean or 1) / t.cleanMetres)
     end
@@ -121,7 +143,7 @@ function Model.step(s, i, t)
     why.timesDepth = 1 - s.depth * t.depthGrip
     why.timesMud = 1 - s.mud * (1 - g.mud) * t.muddyGrip
     why.timesRock = 1 - s.rock * t.rockHelp
-    why.depthDrag = s.depth * t.depthDrag * why.timesRock
+    why.depthDrag = s.depth * t.depthDrag * own.drag * why.timesRock
     local grip = g.grip * why.timesDepth * why.timesMud
     local drag = math.min(MOST_DRAG, g.drag + why.depthDrag)
     why.gripWant, why.dragWant = clamp(grip, 0.05, 1), drag
