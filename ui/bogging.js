@@ -434,7 +434,7 @@ function drawGround() {
 
 const trace = [] // { at, depth, spin }
 const SPAN = 20000
-const TYRES = { ready: "Ready", searching: "Looking for it", missing: "Not found, trying again", none: "This ViceHook can't change grip" }
+const TYRES = { on: "On this car only", gone: "This car has no wheels to give it to", none: "This client can't change grip" }
 
 function drawDebug() {
     if ($("debug").hidden || !config) return
@@ -454,7 +454,8 @@ function drawDebug() {
     const doing = s.stuck ? "Stuck: it needs a tow or a winch" : s.air ? "In the air" : s.rock > 0 && w.climb < 0 ? "Rocking free" : w.dig > 0 ? "Digging in" : s.water ? "In water" : "Rolling"
     const surface = config.surfaces.find(x => x.id === s.surface)
     const meter = (label, part, text, color) => h("div.meter", null, h("span", null, label), h("i", null, h("span", { style: `width: ${Math.max(0, Math.min(1, part)) * 100}%; background: ${color}` })), h("b.num", null, text))
-    const wheel = i => h("span", null, h("b", null, s.names[i].replace(/, .*/, "")), h("br"), h("span.soft.small", null, s.names[i].match(/, (.*)/)?.[1] ?? "no water"))
+    const wheel = i => h("span", null, h("b", null, s.names[i].replace(/, .*/, "")), h("br"), h("span.soft.small", null, s.names[i].match(/, (.*)/)?.[1] ?? "no water"),
+        s.wheels?.[i] && [h("br"), h("span.small.num", null, `Grip ${percent(s.wheels[i].grip)}, dug in ${percent(s.wheels[i].depth)}`)])
     const tyre = (x, y) => draw("rect", { x, y, width: 14, height: 32, rx: 4, fill: "#e08a5c" })
     const now = trace.at(-1).at, path = k => trace.map((p, i) => `${i ? "L" : "M"}${(300 - (now - p.at) * 300 / SPAN).toFixed(1)} ${(108 - 96 * p[k]).toFixed(1)}`).join(" ")
     let dy = Math.max(44, 113 - 96 * s.depth)
@@ -493,7 +494,7 @@ function drawDebug() {
         ...rows("Water and weather", ["Over the wheels", `${n(s.pool?.deep)} m, ${percent(s.pool?.liquid ?? 0)} liquid mud`], ["Water, ground height", s.pool?.by ? `${n(s.pool.height)}, ${n(s.pool.ground)} (${s.pool.by})` : "no water found"],
             ["Rain now", `${n(ground.rain)}, from ${ground.games} game${ground.games === 1 ? "" : "s"}`], ["Ground wetness", `${percent(wet)}, ${ground.held ? "held by an admin" : "follows the rain"}`],
             ["Rain has made it", surface?.soaked ? `${percent(s.pool?.soaked ?? 0)} like ${soakedLabel(surface).toLowerCase()}` : "no different"]),
-        ...rows("Sent to the game", ["Grip", `${n(s.gripSent)}, tyre data: ${TYRES[s.tyres] ?? s.tyres}`], ["Slowing the car", `${n(s.slowing)} m/s²`], ["Frame", `${n(s.frame, 1)} ms`]),
+        ...rows("Sent to the game", ["Grip", `${[0, 1, 2, 3].map(i => s.wheels?.[i] ? n(s.wheels[i].grip) : "-").join(", ")}`], ["It counts", TYRES[s.tyres] ?? s.tyres], ["Slowing the car", `${n(s.slowing)} m/s²`], ["Frame", `${n(s.frame, 1)} ms`]),
         ...rows("Where the values come from", ["Vehicle", `${s.vehicle}, ${typeName(type) ?? "-"}`], ["This type uses", s.uses === "own" ? "Its own values" : "Shared values"],
             ["Values", changes().length ? `Push ${v} and ${changes().length} of ${admin ? "your draft" : "your own"}` : v ? `Server, push ${v}` : "The mod's own"]))
 }
