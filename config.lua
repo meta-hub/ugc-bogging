@@ -105,11 +105,10 @@ RAIN_SLIDERS = {
 
 -- What each type of vehicle uses: "stock" is the game's own driving, "shared" the
 -- values above, "own" those times its own. The ids are the Vehicles mod's types,
--- but for offroad (OFFROAD_MODELS) and unlabelled (the ones without a type).
+-- but for unlabelled: the ones it gives no type.
 TYPES = {
     { id = "suv",        label = "SUVs",       uses = "shared" },
     { id = "pickup",     label = "Pickups",    uses = "shared" },
-    { id = "offroad",    label = "Off-road",   uses = "shared" },
     { id = "quad",       label = "Quads",      uses = "shared" },
     { id = "van",        label = "Vans",       uses = "stock" },
     { id = "utility",    label = "Utility",    uses = "stock" },
@@ -121,7 +120,6 @@ TYPES = {
     { id = "motorcycle", label = "Motorbikes", uses = "stock" }, -- two wheels: the mod can't bog them yet
     { id = "unlabelled", label = "No type",    uses = "stock" },
 }
-OFFROAD_MODELS = { "bandito", "bfinjection4", "dominatorbuggy" }
 
 TYPE_SLIDERS = {
     { id = "grip",  label = "Grip lost",                unit = "x", min = 0,   max = 2, step = 0.05 },

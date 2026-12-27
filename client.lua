@@ -19,7 +19,7 @@ local server = { v = 0, replaced = 0 }
 local admin, seen = false, nil -- seen: the push this player's own values were last held against
 local ground0 = { wet = 0, byRain = 0, rain = 0, held = false, games = 0 }
 
-local tune, sets, types, moved = {}, {}, {}, {} -- sets: a surface's, a tyre family's or a type's (t_) values, by id
+local tune, sets, types = {}, {}, {} -- sets: a surface's, a tyre family's or a type's (t_) values, by id
 local ON, SOAKED = {}, {}
 for _, list in ipairs({ SURFACES, TYRES }) do
     for _, d in ipairs(list) do
@@ -32,7 +32,6 @@ local function mayChange(id)
 end
 
 local function apply()
-    moved = {}
     for id, value in pairs(live) do
         if edits[id] ~= nil and mayChange(id) then
             value = edits[id]
@@ -43,10 +42,6 @@ local function apply()
         elseif of then
             sets[of] = sets[of] or {}
             sets[of][field] = value
-        elseif id == "models" then
-            for name in value:gmatch("[^,]+") do
-                moved[Hash.modelKey(name)] = true
-            end
         else
             tune[id] = value
         end
@@ -549,7 +544,7 @@ local function frame(now, dt)
         end
         local s = current
         s.at = at
-        local kind = moved[s.model] and "offroad" or s.about.type
+        local kind = s.about.type
         local uses = types[kind]
         if not s.wheels or not uses or uses == "stock" then
             giveGrip(1)

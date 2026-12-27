@@ -2,7 +2,7 @@
 -- may be. The server checks what an admin pushes with this, the client what a
 -- player tunes. Ids: "digSeconds" (SLIDERS, RAIN_SLIDERS), "dirt.grip" (a
 -- surface or a tyre family), "type.suv" (what a type of vehicle uses),
--- "t_suv.grip" (its own values), "models" (those in Off-road), "rule", "rain".
+-- "t_suv.grip" (its own values), "rule", "rain".
 Settings = { defaults = {}, limits = {} }
 
 -- Only an admin changes these: who decides, and the rain's clock, which the
@@ -36,12 +36,7 @@ for _, d in ipairs(TYPES) do
         D["t_" .. d.id .. "." .. l.id], L["t_" .. d.id .. "." .. l.id] = 1, l
     end
 end
-D.rule, D.rain, D.models = "server", 1, table.concat(OFFROAD_MODELS, ",")
-
-local movable = {}
-for _, row in ipairs(NAMES) do
-    movable[row[1]] = not Settings.never[row[4] or ""]
-end
+D.rule, D.rain = "server", 1
 
 local USES = { stock = true, shared = true, own = true }
 function Settings.valid(id, value)
@@ -55,18 +50,6 @@ function Settings.valid(id, value)
         return value == "server" or value == "own"
     elseif id == "rain" then
         return value == 0 or value == 1
-    elseif id == "models" then
-        if type(value) ~= "string" or #value > 3000 then
-            return false
-        end
-        local seen = {}
-        for name in value:gmatch("[^,]+") do
-            if not movable[name] or seen[name] then
-                return false
-            end
-            seen[name] = true
-        end
-        return true
     end
     return USES[value] == true
 end

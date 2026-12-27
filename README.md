@@ -21,8 +21,8 @@ wheels dig it in until it is stuck, and mud stays on the tyres for a while.
   games say how hard it rains, and the server takes the middle and keeps one wetness for
   everyone, the whole map alike.
 - **Types of vehicle** (the Vehicles mod's) are stock, use the shared values, or multiply
-  them with their own. Off-road is a type of your own: put any models in it. By default
-  SUVs, pickups, quads and Off-road bog, and the rest is stock.
+  them with their own. By default SUVs, pickups and quads bog, and the rest
+  is stock.
 
 **The panel** is on F4 or `/bogging`. Its Debug page shows every value the script works
 with, and stays on screen while driving if you like. `/bogmark <words>` notes the ground

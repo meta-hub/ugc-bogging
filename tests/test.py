@@ -127,7 +127,6 @@ near(deep(),deep{drag=1,dig=1,climb=1,mud=1}) assert(deep{drag=1,dig=0.5,climb=1
 -- what may be set
 local V=Settings.valid assert(V("hard.grip",1) and not V("hard.grip",2) and not V("hard.grip",0/0) and not V("hard.grip","1") and not V("nope",1) and not V(1,1) and not V("hard.grip",{}))
 assert(V("rule","own") and not V("rule","x") and V("rain",0) and not V("rain",2) and V("type.suv","own") and not V("type.suv","x") and V("t_suv.dig",2) and not V("t_suv.dig",3))
-assert(V("models","") and V("models","bus,animus") and not V("models","bus,bus") and not V("models","azure") and not V("models","zzz"))
 for id,x in pairs(Settings.defaults) do assert(V(id,x),id) end
 """)
 
@@ -196,11 +195,11 @@ GRIP="searching" v={x=0,y=1,z=0} MAT=Hash.joaat("terrain_mud_soft") step(60) n=a
 local real=PAD.GetControlNormal PAD.GetControlNormal=function() error("number too small") end step(3) assert(logs[#logs]:find("^E bogging") and sent.state.error:find("too small") and grip==1)
 PAD.GetControlNormal=real step(12) assert(sent.state.car)
 GONE=9 CAR=11 step(12) assert(sent.state.car and not logs[#logs]:find("^E"),logs[#logs]) CAR=9 GONE=11 step(12) assert(sent.state.car and not logs[#logs]:find("^E"),logs[#logs])
--- Types: stock leaves the car alone, own values multiply, a moved model is Off-road's.
+-- Types: stock leaves the car alone, own values multiply.
 CARMODEL="aleutian" step(60) assert(grip<0.6 and sent.state.kind=="suv" and sent.state.vehicle=="Aleutian")
 msg{act="set",changes={["type.suv"]="stock"}} step(15) assert(grip==1 and not force and sent.state.stock and sent.state.kind=="suv")
 msg{act="set",changes={["type.suv"]="own",["t_suv.grip"]=0.5}} step(120) assert(sent.state.uses=="own" and math.abs(sent.state.ground.grip-0.7)<1e-9,sent.state.ground.grip)
-msg{act="drop"} CAR=20 CARMODEL="bus" step(40) assert(sent.state.stock and sent.state.kind=="unlabelled") msg{act="set",changes={models="bus"}} step(60) assert(sent.state.kind=="offroad" and sent.state.car and grip<0.7)
+msg{act="drop"} CAR=20 CARMODEL="bus" step(40) assert(sent.state.stock and sent.state.kind=="unlabelled") msg{act="set",changes={["type.unlabelled"]="shared"}} step(60) assert(sent.state.car and grip<0.7) msg{act="drop"}
 CAR=21 CARMODEL="nosuchcar" step(40) assert(sent.state.stock and sent.state.vehicle=="Unknown model") CAR=22 CARMODEL="azure" step(40) assert(sent.state.other and not sent.state.stock) msg{act="drop"} CAR=9 CARMODEL="aleutian"
 -- Rain softens the ground by its share, unless switched off.
 step(60) local dry=sent.state.ground.grip ev["bogging:wet"](nil,{wet=1,byRain=1,rain=1,held=false,games=1}) step(30)
@@ -270,11 +269,11 @@ S.execute(r"""
 fire("bogging:hello",2) local d=got("bogging:values") assert(d.server==id and d.v==2 and d.replaced==2 and d.values.digSeconds==20 and d.values["type.sedan"]=="shared" and got("bogging:wet").held)
 fire("bogging:hold",1,-1) d=got("bogging:wet") assert(not d.held and d.wet>0.05 and d.wet==d.byRain,d.wet)
 -- everything changed fits, and only the last 8 pushes stay
-local all={} for id,l in pairs(Settings.limits) do all[id]=l.min+(l.max-l.min)*0.3712345678 end all.models="" for i=1,12 do all.digSeconds=2+i fire("bogging:push",1,all,false) assert(got("bogging:values"),tostring(got("bogging:told"))) end
+local all={} for id,l in pairs(Settings.limits) do all[id]=l.min+(l.max-l.min)*0.3712345678 end for i=1,12 do all.digSeconds=2+i fire("bogging:push",1,all,false) assert(got("bogging:values"),tostring(got("bogging:told"))) end
 fire("bogging:look",1) assert(#got("bogging:look").past==8) fire("bogging:load",1,7) assert(select(2,got("bogging:loaded")).digSeconds==7) fire("bogging:load",1,6) assert(not got("bogging:loaded") and got("bogging:told")) assert(store.push_1_2)
 """)
 boot()
-S.execute(r"""fire("bogging:hello",1) local d=got("bogging:values") assert(d.v==14 and d.values.digSeconds==14 and d.values.models=="") fire("player:dropped",0,1) fire("bogging:look",2) assert(got("bogging:look").players==0)
+S.execute(r"""fire("bogging:hello",1) local d=got("bogging:values") assert(d.v==14 and d.values.digSeconds==14) fire("player:dropped",0,1) fire("bogging:look",2) assert(got("bogging:look").players==0)
 store.state="{" """)
 boot()
 S.execute(r"""assert(logs[#logs]:find("^E bogging: the saved")) fire("bogging:hello",1) assert(not next(got("bogging:values").values))""")

@@ -63,8 +63,6 @@ nav button[aria-current="page"] { background: var(--picked); color: var(--peach)
 .check { display: flex; align-items: center; gap: 10px; font-size: 15px; cursor: pointer; }
 input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); color-scheme: dark; cursor: inherit; }
 input[type="range"] { display: block; width: 100%; height: 26px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.fld { width: 100%; height: 40px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 4px; background: var(--field); font-size: 15px; user-select: text; }
-.fld::placeholder { color: rgba(255, 255, 255, 0.62); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 4px; background: var(--field); }
 .seg button { height: 40px; border: 0; border-radius: 4px; background: transparent; font-size: 16px; font-weight: 600; }
 .seg button[aria-pressed="true"], .list button[aria-pressed="true"] { background: var(--picked); color: var(--peach); }
@@ -107,7 +105,6 @@ th:last-child, td:last-child { padding: 0; text-align: right; }
 .tag.own { background: var(--accent); color: var(--ink); }
 .detail > .seg, .detail > p { margin-bottom: 14px; }
 .detail h3 { margin: 22px 0 8px; }
-.models { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 /* Weather */
 .weather { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 36px; }
