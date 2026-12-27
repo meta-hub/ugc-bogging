@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id)
 const KEY = "bogging"
 let saved = {}
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {} } catch { /* none, or not ours */ }
-let config = null, values = {}, tab = "surface", which = "wetmud", here = null, whichTyre = "road", fitted = null, on = true
+let config = null, values = {}, tab = "surface", which = "liquidmud", here = null, whichTyre = "road", fitted = null, on = true
 
 const keep = () => localStorage.setItem(KEY, JSON.stringify(saved))
 const start = id => {
@@ -78,6 +78,8 @@ function why(s) {
         ["Wheels faster by", `${n(w.slip, 1)} m/s`],
         ["Ground with these tyres: grip, drag", g ? `${n(g.grip)}, ${n(g.drag)}` : "none"],
         ["Ground: deep, crawl, mud", g ? `${n(g.sink)}, ${n(g.crawl)}, ${n(g.mud)}` : "none"],
+        ["Water over the wheels", `${n(s.pool?.deep)} m, ${n((s.pool?.liquid ?? 0) * 100, 0)}% liquid mud`],
+        ["Water / ground height", s.pool?.by ? `${n(s.pool.height)} / ${n(s.pool.ground)} (${s.pool.by})` : "no water found"],
         ["Depth from wheelspin", rate(w.dig)],
         ["Depth from crawling", `${rate(w.crawl)} (settled ${n((w.settled ?? 0) * 100, 0)}%)`],
         ["Depth from rolling out", rate(w.climb)],

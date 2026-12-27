@@ -9,15 +9,21 @@ function Model.new()
     return { depth = 0, settled = 0, mud = 0, stuck = false, spin = 0, wheel = 0, rock = 0, since = 0, dir = 1, grip = 1, drag = 0, why = {} }
 end
 
--- One wheel's ground: a surface's values as these tyres find it. `on` is mud,
--- sand or hard.
-function Model.ground(surface, on, tyres)
+-- One wheel's ground: a surface's values as these tyres find it, under `deep`
+-- metres of water. `on` is mud, sand or hard; `liquid` the liquid mud's values.
+-- Also how much of it is liquid, 0 to 1.
+function Model.ground(surface, on, tyres, deep, liquid, t)
+    local wet = surface.flood * clamp(deep / t.floodFull, 0, 1)
+    local function mixed(k) return surface[k] + (liquid[k] - surface[k]) * wet end
+    if wet > 0 then
+        on = "mud"
+    end
     local lost = on == "hard" and 1 or tyres[on]
     return {
-        grip = clamp(on == "hard" and surface.grip * tyres.hard or 1 - (1 - surface.grip) * lost, 0.05, 1),
-        drag = surface.drag * (0.7 + 0.3 * lost),
-        sink = surface.sink, crawl = surface.crawl, mud = surface.mud,
-    }
+        grip = clamp(on == "hard" and surface.grip * tyres.hard or 1 - (1 - mixed("grip")) * lost, 0.05, 1),
+        drag = mixed("drag") * (0.7 + 0.3 * lost) + math.min(deep, 1.5) * t.waterDrag,
+        sink = mixed("sink"), crawl = mixed("crawl"), mud = mixed("mud"),
+    }, wet
 end
 
 -- s: the car's state, changed here. t: the sliders' values.

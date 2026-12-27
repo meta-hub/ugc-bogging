@@ -95,9 +95,32 @@ local function wheelsOf(car)
     return any and out or nil
 end
 
+-- The water's height over a place, or nil. The client's types say the game
+-- writes a vector; it writes one number, which arrives as its x.
+local PROBE_ALL = 95 -- as the game's scripts pass for every kind of water
+local function number(v)
+    if type(v) == "table" or type(v) == "userdata" then
+        v = v.x
+    end
+    return type(v) == "number" and v or nil
+end
+local function waterOver(at)
+    local found, height = WATER.GetWaterHeight(at)
+    height = found and number(height)
+    if height then
+        return height, "height"
+    end
+    local hit, probed = WATER.TestVerticalProbeAgainstAllWater({ x = at.x, y = at.y, z = at.z + 3 }, PROBE_ALL)
+    height = hit == 1 and number(probed)
+    if height then
+        return height, "probe"
+    end
+end
+
 local logged = {}
 local function under(car, wheels, tyres)
     local sum, n, names, main = { grip = 0, drag = 0, sink = 0, crawl = 0, mud = 0 }, 0, {}, {}
+    local water = { deep = 0, liquid = 0 }
     for i, p in ipairs(wheels) do
         local at = p and ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = p.x, y = p.y, z = 0.3 })
         local found, z, material, flags = false, nil, nil, nil
@@ -107,11 +130,22 @@ local function under(car, wheels, tyres)
         names[i] = "-"
         if found and at.z - z < 3 then
             local surface, name, unknown = materialOf(material, flags)
-            names[i] = name
-            main[surface] = (main[surface] or 0) + 1
+            local height, by = waterOver(at)
+            -- Far above the wheels it is another water, over a tunnel or a bridge's.
+            local deep = height and height > z and height < at.z + 3 and height - z or 0
+            local values, liquid = Model.ground(sets[surface], ON[surface], tyres, deep, sets.liquidmud, tune)
+            names[i] = deep > 0 and ("%s, %.2f m of water"):format(name, deep) or name
+            local as = liquid > 0.5 and "liquidmud" or surface
+            main[as] = (main[as] or 0) + 1
             n = n + 1
-            for k, v in pairs(Model.ground(sets[surface], ON[surface], tyres)) do
+            for k, v in pairs(values) do
                 sum[k] = sum[k] + v
+            end
+            water.deep, water.liquid = water.deep + deep, water.liquid + liquid
+            water.height, water.ground, water.by = height or water.height, z, by or water.by
+            if deep > 0 and not logged.water then
+                logged.water = true
+                Log.info(("water: %.2f m over %s at %.1f, %.1f, %.1f (by %s)"):format(deep, name, at.x, at.y, z, by))
             end
             if not logged[material] then
                 logged[material] = true
@@ -126,13 +160,20 @@ local function under(car, wheels, tyres)
     for k, v in pairs(sum) do
         sum[k] = v / n
     end
+    water.deep, water.liquid = water.deep / n, water.liquid / n
     local most, best = 0, nil
     for _, d in ipairs(SURFACES) do
         if (main[d.id] or 0) > most then
             most, best = main[d.id], d.id
         end
     end
-    return sum, names, best
+    return sum, names, best, water
+end
+
+-- The client raises an error for a handle whose entity has gone, even here.
+local function exists(car)
+    local ok, yes = pcall(ENTITY.DoesEntityExist, car)
+    return ok and yes
 end
 
 -- Each car keeps its hole and its muddy tyres while the player is out of it.
@@ -141,7 +182,7 @@ local function stateOf(car, at)
     local s = cars[car]
     if not s then
         for c in pairs(cars) do
-            if not ENTITY.DoesEntityExist(c) then
+            if not exists(c) then
                 cars[c] = nil
             end
         end
@@ -290,7 +331,7 @@ end)
 -- Every frame -----------------------------------------------------------------
 
 local sampled, sent = -math.huge, -math.huge
-local ground, names, main
+local ground, names, main, pool
 local wasStuck = false
 
 -- One frame; how long to sleep after it, ms.
@@ -321,7 +362,7 @@ local function frame(now, dt)
         local tyres = sets[s.tyres]
         if now - sampled >= SAMPLE_EVERY then
             sampled = now
-            ground, names, main = under(car, s.wheels, tyres)
+            ground, names, main, pool = under(car, s.wheels, tyres)
         end
         local v = ENTITY.GetEntitySpeedVector(car, false)
         local nose = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = 0, y = 1, z = 0 })
@@ -335,7 +376,8 @@ local function frame(now, dt)
         elseif brake > 0.1 then
             throttle = 0
         end
-        local air, water = ENTITY.IsEntityInAir(car), ENTITY.IsEntityInWater(car)
+        local air = ENTITY.IsEntityInAir(car)
+        local water = pool ~= nil and pool.deep > 0.05 or ENTITY.IsEntityInWater(car)
         Model.step(s, {
             dt = dt, speed = speed, along = along, throttle = throttle, ground = ground,
             air = air, water = water, dir = dir, dig = tyres.dig,
@@ -356,7 +398,7 @@ local function frame(now, dt)
             UI.send({ state = {
                 car = true, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
                 depth = s.depth, mud = s.mud, stuck = s.stuck, grip = s.grip, drag = s.drag, tyres = gripState,
-                gas = gas, brake = brake, along = along, air = air, water = water, ground = ground, why = s.why,
+                gas = gas, brake = brake, along = along, air = air, water = water, pool = pool, ground = ground, why = s.why,
                 fitted = s.tyres, tyreName = s.tyreName, rock = s.rock, slowing = a, gripSent = gripWas, records = gripFound, frame = dt * 1000,
             } })
         end

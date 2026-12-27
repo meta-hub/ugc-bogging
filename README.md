@@ -11,7 +11,9 @@ wheels dig it in until it is stuck, and mud stays on the tyres for a while.
   forth rocks: for a moment after each turn the hole holds less.
 - **Tyres** count: `tyres.lua` reads the ones fitted from the car's parts, and each
   family loses more or less in mud and in sand (`config.lua`).
-- **Crawling** sinks a car too, but only in soft and wet mud, and very slowly.
+- **Crawling** sinks a car too, but only in soft and liquid mud, and very slowly.
+- **Water** turns mud to liquid mud, by its depth over the ground at each wheel.
+  Mud that only looks wet (the game's `mud_wet`) is damp mud: slippery, not deep.
 - **Muddy tyres** lose grip on hard ground until they have rolled clean.
 
 F4 or `/bogging` opens the readout: every value the script works with. With the sliders

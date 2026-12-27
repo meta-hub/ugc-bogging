@@ -3,19 +3,23 @@
 --
 -- grip: times the game's own grip on that ground. drag: m/s2 against the car.
 -- sink: how deep it can dig in, 1 being stuck. crawl: how fast driving slowly
--- sinks it, 1 being the crawl slider's full rate. mud: how muddy tyres get. on: which
+-- sinks it, 1 being the crawl slider's full rate. mud: how muddy tyres get.
+-- flood: how much of it turns to liquid mud under enough water. on: which
 -- of the tyres' numbers below count there.
 SURFACES = {
-    { id = "hard",      label = "Tarmac, stone", on = "hard",   grip = 1.00, drag = 0.0, sink = 0.00, crawl = 0.0, mud = 0.0 },
-    { id = "gravel",    label = "Gravel", on = "mud",          grip = 0.80, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.0 },
-    { id = "dirt",      label = "Packed dirt", on = "mud",     grip = 0.85, drag = 0.3, sink = 0.00, crawl = 0.0, mud = 0.05 },
-    { id = "loosedirt", label = "Loose dirt", on = "mud",      grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.10 },
-    { id = "grass",     label = "Grass, leaves", on = "mud",   grip = 0.70, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.05 },
-    { id = "sand",      label = "Packed sand", on = "sand",     grip = 0.75, drag = 0.8, sink = 0.25, crawl = 0.0, mud = 0.0 },
-    { id = "loosesand", label = "Loose sand", on = "sand",      grip = 0.50, drag = 2.5, sink = 0.90, crawl = 0.0, mud = 0.0 },
-    { id = "hardmud",   label = "Hard mud", on = "mud",        grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.35 },
-    { id = "softmud",   label = "Soft mud", on = "mud",        grip = 0.35, drag = 3.0, sink = 1.00, crawl = 0.4, mud = 0.85 },
-    { id = "wetmud",    label = "Wet mud, swamp", on = "mud",  grip = 0.30, drag = 4.0, sink = 1.00, crawl = 1.0, mud = 1.00 },
+    { id = "hard",      label = "Tarmac, stone", on = "hard",   grip = 1.00, drag = 0.0, sink = 0.00, crawl = 0.0, mud = 0.0, flood = 0.0 },
+    { id = "gravel",    label = "Gravel", on = "mud",          grip = 0.80, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.0, flood = 0.0 },
+    { id = "dirt",      label = "Packed dirt", on = "mud",     grip = 0.85, drag = 0.3, sink = 0.00, crawl = 0.0, mud = 0.05, flood = 0.4 },
+    { id = "loosedirt", label = "Loose dirt", on = "mud",      grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.10, flood = 0.6 },
+    { id = "grass",     label = "Grass, leaves", on = "mud",   grip = 0.70, drag = 0.5, sink = 0.15, crawl = 0.0, mud = 0.05, flood = 0.4 },
+    { id = "sand",      label = "Packed sand", on = "sand",     grip = 0.75, drag = 0.8, sink = 0.25, crawl = 0.0, mud = 0.0, flood = 0.0 },
+    { id = "loosesand", label = "Loose sand", on = "sand",      grip = 0.50, drag = 2.5, sink = 0.90, crawl = 0.0, mud = 0.0, flood = 0.0 },
+    { id = "hardmud",   label = "Hard mud", on = "mud",        grip = 0.65, drag = 1.0, sink = 0.35, crawl = 0.0, mud = 0.35, flood = 0.7 },
+    { id = "softmud",   label = "Soft mud",        on = "mud", grip = 0.40, drag = 2.2, sink = 0.95, crawl = 0.3, mud = 0.85, flood = 1.0 },
+    -- What the game calls wet mud is any that looks damp: slippery, not deep.
+    { id = "wetmud",    label = "Damp mud",        on = "mud", grip = 0.45, drag = 1.2, sink = 0.50, crawl = 0.0, mud = 0.80, flood = 1.0 },
+    -- No material of the game's: what the ones above turn to under water (flood).
+    { id = "liquidmud", label = "Liquid mud, swamp", on = "mud", grip = 0.30, drag = 4.5, sink = 1.00, crawl = 1.0, mud = 1.00, flood = 0.0 },
 }
 
 SURFACE_SLIDERS = {
@@ -24,6 +28,7 @@ SURFACE_SLIDERS = {
     { id = "sink",  label = "How deep",        min = 0,    max = 1,  step = 0.05 },
     { id = "crawl", label = "Sinks at a crawl", min = 0,   max = 1,  step = 0.05 },
     { id = "mud",   label = "Muddies tyres",   min = 0,    max = 1,  step = 0.05 },
+    { id = "flood", label = "Turns to liquid mud under water", min = 0, max = 1, step = 0.05 },
 }
 
 -- What the tyres fitted change. mud, sand: how much of the grip that ground takes
@@ -67,6 +72,8 @@ SLIDERS = {
     { id = "muddyGrip",   group = "tyres", label = "Grip lost on hard ground, muddy", min = 0, max = 0.9, step = 0.05, value = 0.45 },
     { id = "waterClean",  group = "tyres", label = "Water cleans faster by", unit = "x", min = 1, max = 20, step = 1, value = 6 },
 
+    { id = "floodFull",   group = "tyres", label = "Water this deep makes mud liquid", unit = "m", min = 0.05, max = 1.5, step = 0.05, value = 0.4 },
+    { id = "waterDrag",   group = "tyres", label = "Water's own drag, each metre deep", unit = "m/s2", min = 0, max = 8, step = 0.5, value = 2 },
     { id = "dragFull",    group = "tyres", label = "Drag is full from", unit = "m/s", min = 0.2, max = 5, step = 0.1, value = 2 },
     { id = "dragSpeed",   group = "tyres", label = "Drag grows with speed, each m/s", unit = "x", min = 0, max = 0.3, step = 0.01, value = 0.05 },
     { id = "ease",        group = "tyres", label = "Ground changes ease in over", unit = "s", min = 0.05, max = 1.5, step = 0.05, value = 0.25 },
