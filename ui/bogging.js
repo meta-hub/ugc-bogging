@@ -86,7 +86,7 @@ function why(s) {
         ["Depth from rolling out", rate(w.climb)],
         ["Tyre mud", rate(w.mudRate)],
         ["Grip = ground x depth x mud", `${n(g?.grip)} x ${n(w.timesDepth)} x ${n(w.timesMud)} = ${n(w.gripWant)}`],
-        ["Grip given to the game", `${n(s.gripSent)} (${s.records ?? "-"} tyre records)`],
+        ["Grip given to the game", `${n(s.gripSent)} (${s.tyres})`],
         ["Rocking helps", `${n((s.rock ?? 0) * 100, 0)}% (hole's drag x ${n(w.timesRock)})`],
         ["Drag = ground + depth", `${n(g?.drag)} + ${n(w.depthDrag)} = ${n(w.dragWant)}`],
         ["Slowing the car now", `${n(s.slowing)} m/s2`],

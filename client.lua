@@ -2,7 +2,6 @@ local DRIVER = -1
 local PROBE_FLAGS = 1        -- as the game's scripts pass when they compare materials
 local SAMPLE_EVERY = 100     -- ms between looks at the ground
 local SHOW_EVERY = 150       -- ms between readouts
-local KEEP_GRIP = 500        -- ms: the grip goes back 3 s after the last call
 local TYRES_EVERY = 3000     -- ms
 local FORGET = 4             -- metres a car can be moved, undriven, and still be in its hole
 
@@ -213,20 +212,22 @@ local function lookAtTyres(s, car, now)
     end
 end
 
-local gripState = "ready"
-local gripAsked, gripWas, gripFound = -math.huge, nil, nil
-local function giveGrip(now, grip)
+local gripState, gripGiven = "ready", 1
+local function giveGrip(grip)
     grip = math.max(0.05, math.floor(grip * 50 + 0.5) / 50)
-    if grip == gripWas and now - gripAsked < KEEP_GRIP then
+    -- Asked again until the game's tyre data is found.
+    if grip == gripGiven and (gripState == "ready" or gripState == "none") then
         return
     end
-    gripAsked, gripWas = now, grip
-    local ok, found = pcall(Vehicles.tyreGripProbe, grip, grip)
-    local state = not ok and "none" or found > 0 and "ready" or found == 0 and "searching" or "missing"
-    gripFound = ok and found or nil
+    gripGiven = grip
+    local ok, state = pcall(Vehicles.setTyreGrip, grip)
+    local why = state
+    if not ok then
+        state = "none"
+    end
     if state ~= gripState then
         gripState = state
-        Log.info(("grip: %s %s"):format(state, tostring(found)))
+        Log.info("grip: " .. (ok and state or tostring(why)))
     end
 end
 
@@ -339,6 +340,7 @@ local function frame(now, dt)
     local car = on and driven() or nil
     if not car then
         current = nil
+        giveGrip(1) -- it counts for every car on this PC
         if shown and now - sent >= SHOW_EVERY then
             sent = now
             UI.send({ state = { car = false } })
@@ -352,6 +354,7 @@ local function frame(now, dt)
         local s = current
         s.at = at
         if not s.wheels then
+            giveGrip(1)
             if shown and now - sent >= SHOW_EVERY then
                 sent = now
                 UI.send({ state = { car = false, other = true } })
@@ -382,7 +385,7 @@ local function frame(now, dt)
             dt = dt, speed = speed, along = along, throttle = throttle, ground = ground,
             air = air, water = water, dir = dir, dig = tyres.dig,
         }, tune)
-        giveGrip(now, s.grip)
+        giveGrip(s.grip)
         local a = air and 0 or Model.slowing(s, speed, dt, tune)
         if a > 0 then
             ENTITY.ApplyForceToEntityCenterOfMass(car, 0, { x = -v.x / speed * a, y = -v.y / speed * a, z = 0 },
@@ -399,7 +402,7 @@ local function frame(now, dt)
                 car = true, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
                 depth = s.depth, mud = s.mud, stuck = s.stuck, grip = s.grip, drag = s.drag, tyres = gripState,
                 gas = gas, brake = brake, along = along, air = air, water = water, pool = pool, ground = ground, why = s.why,
-                fitted = s.tyres, tyreName = s.tyreName, rock = s.rock, slowing = a, gripSent = gripWas, records = gripFound, frame = dt * 1000,
+                fitted = s.tyres, tyreName = s.tyreName, rock = s.rock, slowing = a, gripSent = gripGiven, frame = dt * 1000,
             } })
         end
         return 0
@@ -427,6 +430,7 @@ Thread.spawn(function()
                 failed = tostring(rest)
                 Log.error("bogging: " .. failed)
             end
+            giveGrip(1)
             UI.send({ state = { car = false, error = failed } })
             Thread.sleep(1000)
         end

@@ -127,7 +127,7 @@ ENTITY={GetEntityBoneIndexByName=function(c,h) assert(math.type(h)=="integer" an
  GetOffsetFromEntityGivenWorldCoords=function(c,w) return {x=w.x-pos.x,y=w.y-pos.y,z=w.z-pos.z} end,DoesEntityExist=function(c) if GONE==c then error("handle refers to an entity that no longer exists") end return true end,GetEntityCoords=function() return pos end,
  GetOffsetFromEntityInWorldCoords=function(c,o) return {x=pos.x+o.x,y=pos.y+o.y,z=pos.z+o.z} end,IsEntityInAir=function() return air end,IsEntityInWater=function() return water end,
  GetEntitySpeedVector=function() return v end,ApplyForceToEntityCenterOfMass=function(c,t,f) force=f end}
-Vehicles={parts=function() return {7,Hash.joaat(TYRE)} end,tyreGripProbe=function(r,o) assert(r==o and r>=0.05 and r<=1) grip=r return FOUND end}
+Vehicles={parts=function() return {7,Hash.joaat(TYRE)} end,setTyreGrip=function(r) if NOGRIP then error("no export") end assert(r>=0.05 and r<=1) grip=r asked=(asked or 0)+1 return GRIP or "ready" end}
 Log={info=function(s) logs[#logs+1]=s end,error=function(s) logs[#logs+1]="E "..s end,warn=function(s) logs[#logs+1]="W "..s end}
 UI={open=function() open=true end,close=function() open=false end,focus=function(b) foc=b end,send=function(d) for k,x in pairs(d) do sent[k]=x end end}
 Commands={register=function(c) cmds[c.name]=c end} Events={on=function(n,f) ev[n]=f end} Timer={now=function() return clock end}
@@ -147,7 +147,7 @@ WZ=1 step(20) assert(math.abs(sent.state.pool.deep-0.5)<1e-9 and sent.state.surf
 WZ=9 step(20) assert(sent.state.pool.deep==0) WZ=nil PZ=0.7 step(20) assert(sent.state.pool.by=="probe" and math.abs(sent.state.pool.deep-0.2)<1e-9) PZ=nil WZ=1
 gas=1 step(12) assert(sent.state.fitted=="extreme" and sent.state.tyreName=="tyre_mud_001" and sent.state.grip>0.4,sent.state.grip)
 TYRE="tyre_preset_car_std_fukaru_001" step(800) assert(sent.state.fitted=="road" and sent.state.stuck and sent.state.surface=="liquidmud" and sent.state.names[1]:find("^deform_mud_wet"),sent.state.depth)
-for _,k in ipairs{"gas","brake","along","slowing","gripSent","records","frame","ground"} do assert(sent.state[k]~=nil,k) end
+for _,k in ipairs{"gas","brake","along","slowing","gripSent","frame","ground"} do assert(sent.state[k]~=nil,k) end
 for _,k in ipairs{"wheels","slip","dig","crawl","climb","mudRate","timesDepth","timesMud","depthDrag","gripWant","dragWant"} do assert(sent.state.why[k],k) end
 assert(grip<0.3) v={x=0,y=1,z=0} step() assert(force and force.y<-10.9 and force.z==0,force and force.y)
 v={x=0,y=0.1,z=0} step() assert(-force.y*0.016<=0.0501)
@@ -159,12 +159,15 @@ msg{act="set",id="hard.grip",value=0.5} msg{act="set",id="hard.grip",value=7} ms
 msg{act="leave"} assert(not foc and logs[#logs]:find("hard.grip=0.5",1,true),logs[#logs])
 msg{act="reset"} assert(sent.values["hard.grip"]==1 and sent.values.digSeconds==9)
 cmds.bogmark.run(nil,{words="a road"}) assert(logs[#logs]:find("mark: road_concrete %(hard%)"))
-grip=nil boat=true CAR=10 step(40) assert(not grip and not sent.state.car and sent.state.other) boat=false CAR=9 step(12) assert(grip and sent.state.car)
-local real=PAD.GetControlNormal PAD.GetControlNormal=function() error("number too small") end step(3) assert(logs[#logs]:find("^E bogging") and sent.state.error:find("too small"))
+MAT=Hash.joaat("deform_mud_wet") step(200) assert(grip<0.6) local n=asked step(40) assert(asked==n,"asked only for a change")
+boat=true CAR=10 step(40) assert(grip==1 and not sent.state.car and sent.state.other) boat=false CAR=9 step(60) assert(grip<0.6 and sent.state.car)
+GRIP="searching" v={x=0,y=1,z=0} MAT=Hash.joaat("terrain_mud_soft") step(60) n=asked step(5) assert(asked==n+5 and sent.state.tyres=="searching") GRIP=nil step(20) assert(sent.state.tyres=="ready")
+local real=PAD.GetControlNormal PAD.GetControlNormal=function() error("number too small") end step(3) assert(logs[#logs]:find("^E bogging") and sent.state.error:find("too small") and grip==1)
 PAD.GetControlNormal=real step(12) assert(sent.state.car)
 GONE=9 CAR=11 step(12) assert(sent.state.car and not logs[#logs]:find("^E"),logs[#logs]) CAR=9 GONE=11 step(12) assert(sent.state.car and not logs[#logs]:find("^E"),logs[#logs])
-msg{act="on",on=false} step(3) grip=nil step(50) assert(not grip and not force) msg{act="on",on=true} step(3) assert(grip)
-msg{act="hide"} assert(sent.shown==false) incar=false step(3) assert(not force)
+step(60) assert(grip<0.6) msg{act="on",on=false} step(3) assert(grip==1 and not force) msg{act="on",on=true} step(60) assert(grip<0.6)
+msg{act="hide"} assert(sent.shown==false) incar=false step(3) assert(not force and grip==1)
+NOGRIP=true incar=true step(60) n=#logs step(60) assert(#logs==n and logs[n]:find("no export"),logs[n])
 """)
 C.execute("NEW=false open=false")
 C.execute(read("client.lua"))

@@ -1,5 +1,5 @@
 [resource]
-description = "Bogging: soft ground takes grip and drags, spinning wheels dig a car in until it is stuck, and mud stays on the tyres for a while. F4 opens the readout and its sliders. Needs the research builds of ugc.asi and ViceHook with Vehicles.tyreGripProbe (gta6-ugc-mp N311)."
+description = "Bogging: soft ground takes grip and drags, spinning wheels dig a car in until it is stuck, and mud stays on the tyres for a while. F4 opens the readout and its sliders. Needs a client with Vehicles.setTyreGrip."
 version = "0.1.0"
 
 [scripts]

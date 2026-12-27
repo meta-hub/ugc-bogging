@@ -22,8 +22,8 @@ open, what you change applies at once and is kept on your PC; closing them logs 
 
 **Not there yet.** Rain and wet ground. Wheelspin is worked out from the pedals and the
 speed: scripts can't read the wheels. Grip is one value for every car on the player's PC,
-traffic included, not one per wheel. It needs the research builds of the client and
-ViceHook (`Vehicles.tyreGripProbe`, gta6-ugc-mp N311).
+traffic included, not one per wheel. It needs a client and
+ViceHook with `Vehicles.setTyreGrip` (gta6-ugc-mp N311).
 
 `python tests/test.py` drives the model in a made-up car and the client in a made-up game
 (needs `lupa`).
