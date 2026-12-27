@@ -1,46 +1,57 @@
 # Bogging
 
 A mod for gta6-ugc-mp servers: soft ground takes grip and drags at a car, spinning
-wheels dig it in until it is stuck, and mud stays on the tyres for a while.
+wheels dig it in until it is stuck, and rain softens the ground further.
 
-- **Ground** sets grip and drag (`config.lua`, by surface; `surfaces.lua` sorts the
-  game's materials into surfaces).
-- **Digging in** comes from wheelspin. Rolling climbs out again; easing off or rocking
-  gets a car out until it is too deep, then it needs a tow or a winch.
-- **Wheels** take a moment to spin up, so tapping the throttle crawls. Going back and
-  forth rocks: for a moment after each turn the hole holds less.
-- **Tyres** count: `tyres.lua` reads the ones fitted from the car's parts, and each
-  family loses more or less in mud and in sand (`config.lua`).
-- **Crawling** sinks a car too, but only in soft and liquid mud, and very slowly.
-- **Water** turns mud to liquid mud, by its depth over the ground at each wheel.
-  Mud that only looks wet (the game's `mud_wet`) is damp mud: slippery, not deep.
-- **Muddy tyres** lose grip on hard ground until they have rolled clean.
+**Needs** the Vehicles mod, and players on Beta 0.1.60 or newer.
 
-- **Rain** wets the ground and it dries again. Each surface moves towards a wetter one:
-  packed dirt to damp mud, soft mud towards liquid mud; loose sand gets firmer. Players'
-  games say how hard it rains, and the server takes the middle and keeps one wetness for
-  everyone, the whole map alike.
-- **Types of vehicle** (the Vehicles mod's) are stock, use the shared values, or multiply
-  them with their own. By default SUVs, pickups and quads bog, and the rest
-  is stock.
+## Driving
 
-**The panel** is on F4 or `/bogging`. Its Debug page shows every value the script works
-with, and stays on screen while driving if you like. `/bogmark <words>` notes the ground
-under you in the log.
+- **Mud, sand, dirt and grass** each have their own grip and drag. Water over mud turns
+  it to liquid mud, the deeper the worse.
+- **Wheelspin digs you in.** Rolling climbs out again. Ease off, or rock back and forth,
+  before it is too deep; after that you need a tow or a winch.
+- **Crawling** is safe nearly everywhere: only soft and liquid mud swallow a slow car, and
+  very slowly.
+- **Tyres** matter: mud tyres lose less in mud, sand tyres less in sand. Muddy tyres slip
+  on tarmac until they have rolled clean.
+- **Rain** soaks the ground over some minutes, and it dries again afterwards. Dirt turns to
+  mud; loose sand gets firmer.
 
-**Who sets the values.** Players with `command.bogging.admin` (which `command` covers) are
-admins: what they change counts on their own car until they push it to everyone. They
-choose whether players must use the server's values or may tune their own, can replace
-the players' own with a push, go back to one of the last 8 pushes, and hold the ground
-dry, wet or soaked whatever the weather. Players' own values and admins' drafts are kept
-on their PC, for each server; pushes are kept in the server's `resource-data/bogging`.
-Anything never pushed is as `config.lua` has it. Leaving the panel logs what was changed
-as `tuned:` in `ugc.log`.
+SUVs, pickups and quads bog. Everything else drives as the game made it, until an admin
+says otherwise. Motorbikes can't bog.
 
-**Limits.** Wheelspin is worked out from the pedals and the speed: scripts can't read the
-wheels. Grip is one value for every car on the player's PC, traffic included, not one per
-wheel. Bikes can't bog. It needs the Vehicles mod, and a client and ViceHook with
-`Vehicles.setTyreGrip` (player Beta 0.1.60).
+## The panel
 
-`python tests/test.py` drives the model in a made-up car, the client in a made-up game
-and the server with made-up players (needs `lupa`).
+**F4** or `/bogging` opens it. Everyone can look at the values, and at the Debug page,
+which shows what the mod is doing and can stay on screen while driving.
+
+Admins are the players with `command.bogging.admin`, which `command` covers. They can:
+
+- change any value, feel it on their own car first, then **push** it to everyone, and go
+  back to one of the last 8 pushes;
+- set each type of vehicle to stock, to the shared values, or to multipliers of its own;
+- choose whether players must use the server's values or may tune their own;
+- hold the ground dry, wet or soaked, or let it follow the rain.
+
+Pushes are kept in the server's `resource-data/bogging`. What was never pushed is as
+`config.lua` has it. Players' own values, and what an admin hasn't pushed yet, stay on
+their PC.
+
+## Good to know
+
+- The ground is equally wet over the whole map: the server goes by how hard the players'
+  games say it rains.
+- While you drive a car that bogs, its grip counts for every vehicle on your PC, traffic
+  included.
+- Wheelspin is worked out from the pedals and the speed, since scripts can't read the
+  wheels.
+
+## Changing the mod
+
+`config.lua` has every value, `surfaces.lua` sorts the game's ground materials into
+surfaces, `tyres.lua` the tyres into families, and `model.lua` does the sums.
+`/bogmark <words>` notes the ground under you in the player's `ugc.log`, for a material that
+feels wrong. `python tests/test.py` runs the tests (needs `lupa`).
+
+The panel's font is Barlow, under the SIL Open Font License (`ui/fonts/Barlow-OFL.txt`).
