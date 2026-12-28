@@ -3,7 +3,7 @@
 A mod for gta6-ugc-mp servers: soft ground takes grip and drags at a car, spinning
 wheels dig it in until it is stuck, and rain softens the ground further.
 
-**Needs** the Vehicles mod, and players on Beta 0.1.60 or newer.
+**Needs** the Vehicles mod, and players on Beta 0.1.64 or newer.
 
 ## Driving
 
@@ -13,6 +13,8 @@ wheels dig it in until it is stuck, and rain softens the ground further.
   before it is too deep; after that you need a tow or a winch.
 - **Crawling** is safe nearly everywhere: only soft and liquid mud swallow a slow car, and
   very slowly.
+- **Each wheel has its own ground**, hole, mud and grip: two wheels on the verge slip while
+  the other two still pull.
 - **Tyres** matter: mud tyres lose less in mud, sand tyres less in sand. Muddy tyres slip
   on tarmac until they have rolled clean.
 - **Rain** soaks the ground over some minutes, and it dries again afterwards. Dirt turns to
@@ -45,8 +47,8 @@ their PC.
 
 - The ground is equally wet over the whole map: the server goes by how hard the players'
   games say it rains.
-- While you drive a car that bogs, its grip counts for every vehicle on your PC, traffic
-  included.
+- Only the car you drive loses grip: traffic and other players' cars keep theirs.
+- The car's drag, and whether it is stuck, come from all its wheels together.
 - Wheelspin is worked out from the pedals and the speed, since scripts can't read the
   wheels.
 

@@ -130,7 +130,7 @@ text { fill: currentColor; font-size: 14px; }
 .meter i { height: 12px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
 .meter i span { display: block; height: 100%; }
 .wheels { display: grid; grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr); gap: 10px; align-items: center; }
-.wheels div { display: flex; flex-direction: column; justify-content: space-between; height: 130px; line-height: 1.25; overflow-wrap: anywhere; }
+.wheels div { display: flex; flex-direction: column; justify-content: space-between; height: 150px; line-height: 1.25; overflow-wrap: anywhere; }
 .wheels div:first-child { text-align: right; }
 .sums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; font-size: 14px; }
 .sums div { padding: 6px 10px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); }

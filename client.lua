@@ -141,11 +141,15 @@ local function waterOver(at)
     end
 end
 
+-- The ground under each wheel (false: none found), then what the panel shows of it:
+-- their average, what is under each in words, the commonest surface and the water.
 local logged = {}
 local function under(car, wheels, tyres, own)
     local sum, n, names, main = { grip = 0, drag = 0, sink = 0, crawl = 0, mud = 0 }, 0, {}, {}
     local water = { deep = 0, liquid = 0, soaked = 0 }
+    local each = {}
     for i, p in ipairs(wheels) do
+        each[i] = false
         local at = p and ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = p.x, y = p.y, z = 0.3 })
         local found, z, material, flags = false, nil, nil, nil
         if at then
@@ -169,6 +173,7 @@ local function under(car, wheels, tyres, own)
             local as = liquid > 0.5 and "liquidmud" or surface
             main[as] = (main[as] or 0) + 1
             n = n + 1
+            each[i] = values
             for k, v in pairs(values) do
                 sum[k] = sum[k] + v
             end
@@ -186,7 +191,7 @@ local function under(car, wheels, tyres, own)
         end
     end
     if n == 0 then
-        return nil, names
+        return nil, nil, names
     end
     for k, v in pairs(sum) do
         sum[k] = v / n
@@ -198,7 +203,7 @@ local function under(car, wheels, tyres, own)
             most, best = main[d.id], d.id
         end
     end
-    return sum, names, best, water
+    return each, sum, names, best, water
 end
 
 -- The client raises an error for a handle whose entity has gone, even here.
@@ -224,7 +229,7 @@ local function stateOf(car, at)
         cars[car] = s
         Log.info(s.wheels and "car with wheels" or "vehicle without a car's wheels: left alone")
     elseif s.at and (at.x - s.at.x) ^ 2 + (at.y - s.at.y) ^ 2 > FORGET ^ 2 then
-        s.depth, s.settled, s.stuck = 0, 0, false
+        Model.free(s)
     end
     return s
 end
@@ -246,22 +251,37 @@ local function lookAtTyres(s, car, now)
     end
 end
 
-local gripState, gripGiven = "ready", 1
-local function giveGrip(grip)
-    grip = math.max(0.05, math.floor(grip * 50 + 0.5) / 50)
-    -- Asked again until the game's tyre data is found.
-    if grip == gripGiven and (gripState == "ready" or gripState == "none") then
+-- The grip its tyres have: `on` once a car got it, `gone` when it had no wheels to
+-- give it to, `none` when this client can't.
+local GRIP_AGAIN = 1000 -- ms
+local gripCar, gripKey, gripAt, gripGiven, gripState = nil, nil, 0, { 1, 1, 1, 1 }, "on"
+local function dropGrip()
+    if gripCar then
+        pcall(Vehicles.setTyreGrip, gripCar, 1) -- an error: the car has gone
+        gripCar, gripKey, gripGiven = nil, nil, { 1, 1, 1, 1 }
+    end
+end
+local function giveGrip(car, each, now)
+    if car ~= gripCar then
+        dropGrip()
+    end
+    local g = {}
+    for i, w in ipairs(each) do
+        g[i] = math.max(0.05, math.floor(w.grip * 50 + 0.5) / 50)
+    end
+    -- Again now and then without a change: the client lets go of a car it can't reach.
+    local key = table.concat(g, " ")
+    if key == gripKey and now - gripAt < GRIP_AGAIN then
         return
     end
-    gripGiven = grip
-    local ok, state = pcall(Vehicles.setTyreGrip, grip)
-    local why = state
-    if not ok then
-        state = "none"
-    end
+    gripCar, gripKey, gripAt, gripGiven = car, key, now, g
+    -- A six wheeler's middle wheels are between the others.
+    local ok, held = pcall(Vehicles.setTyreGrip, car,
+        { lf = g[1], rf = g[2], lm = (g[1] + g[3]) / 2, rm = (g[2] + g[4]) / 2, lr = g[3], rr = g[4] })
+    local state = not ok and "none" or held and "on" or "gone"
     if state ~= gripState then
         gripState = state
-        Log.info("grip: " .. (ok and state or tostring(why)))
+        Log.info("grip: " .. (ok and state or tostring(held)))
     end
 end
 
@@ -410,7 +430,7 @@ function asks.hold(d)
 end
 function asks.free()
     if admin and current then
-        current.depth, current.settled, current.stuck = 0, 0, false
+        Model.free(current)
         UI.send({ told = "Car freed." })
     end
 end
@@ -529,7 +549,7 @@ end)
 -- Every frame -----------------------------------------------------------------
 
 local sampled, sent = -math.huge, -math.huge
-local ground, names, main, pool
+local each, ground, names, main, pool
 local wasStuck = false
 
 -- One frame; how long to sleep after it, ms.
@@ -538,7 +558,7 @@ local function frame(now, dt)
     local shown = focused or debug
     if not car then
         current = nil
-        giveGrip(1) -- it counts for every car on this PC
+        dropGrip()
         if shown and now - sent >= SHOW_EVERY then
             sent = now
             UI.send({ state = { car = false } })
@@ -557,7 +577,7 @@ local function frame(now, dt)
         end
         local uses = types[kind]
         if not s.wheels or not uses or uses == "stock" then
-            giveGrip(1)
+            dropGrip()
             if shown and now - sent >= SHOW_EVERY then
                 sent = now
                 UI.send({ state = { car = false, other = true, stock = s.wheels ~= nil and uses == "stock", vehicle = s.about.label, kind = kind } })
@@ -569,7 +589,7 @@ local function frame(now, dt)
         local own = uses == "own" and sets["t_" .. kind] or nil
         if now - sampled >= SAMPLE_EVERY then
             sampled = now
-            ground, names, main, pool = under(car, s.wheels, tyres, own)
+            each, ground, names, main, pool = under(car, s.wheels, tyres, own)
         end
         local v = ENTITY.GetEntitySpeedVector(car, false)
         local nose = ENTITY.GetOffsetFromEntityInWorldCoords(car, { x = 0, y = 1, z = 0 })
@@ -586,10 +606,10 @@ local function frame(now, dt)
         local air = ENTITY.IsEntityInAir(car)
         local water = pool ~= nil and pool.deep > 0.05 or ENTITY.IsEntityInWater(car)
         Model.step(s, {
-            dt = dt, speed = speed, along = along, throttle = throttle, ground = ground,
+            dt = dt, speed = speed, along = along, throttle = throttle, ground = each,
             air = air, water = water, dir = dir, dig = tyres.dig, own = own,
         }, tune)
-        giveGrip(s.grip)
+        giveGrip(car, s.each, now)
         local a = air and 0 or Model.slowing(s, speed, dt, tune)
         if a > 0 then
             ENTITY.ApplyForceToEntityCenterOfMass(car, 0, { x = -v.x / speed * a, y = -v.y / speed * a, z = 0 },
@@ -602,11 +622,15 @@ local function frame(now, dt)
         end
         if shown and now - sent >= SHOW_EVERY then
             sent = now
+            local wheels = {}
+            for i, w in ipairs(s.each) do
+                wheels[i] = s.wheels[i] and { depth = w.depth, mud = w.mud, spin = w.spin, grip = gripGiven[i] } or false
+            end
             UI.send({ state = {
-                car = true, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
+                car = true, wheels = wheels, names = names, surface = main, speed = speed * 3.6, throttle = throttle, spin = s.spin,
                 depth = s.depth, mud = s.mud, stuck = s.stuck, grip = s.grip, drag = s.drag, tyres = gripState,
                 gas = gas, brake = brake, along = along, air = air, water = water, pool = pool, ground = ground, why = s.why,
-                fitted = s.tyres, tyreName = s.tyreName, rock = s.rock, slowing = a, gripSent = gripGiven, vehicle = s.about.label, kind = kind, uses = uses, frame = dt * 1000,
+                fitted = s.tyres, tyreName = s.tyreName, rock = s.rock, slowing = a, vehicle = s.about.label, kind = kind, uses = uses, frame = dt * 1000,
             } })
         end
         return 0
@@ -634,7 +658,7 @@ Thread.spawn(function()
                 failed = tostring(rest)
                 Log.error("bogging: " .. failed)
             end
-            giveGrip(1)
+            dropGrip()
             UI.send({ state = { car = false, error = failed } })
             Thread.sleep(1000)
         end
